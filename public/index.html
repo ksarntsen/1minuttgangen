@@ -263,31 +263,140 @@
       animation: viewFade 0.16s ease-out;
     }
 
-    /* Idle view */
-    .idleTitle {
-      margin: 0;
-      font-size: clamp(28px, 4.5vw, 40px);
-      font-weight: 800;
-      letter-spacing: -0.03em;
+    /* Show gameplay HUD only during active play */
+    body[data-view="idle"] .hud,
+    body[data-view="summary"] .hud {
+      display: none;
+    }
+
+    /* Clickable brand header acts as Home button when idle/summary */
+    .brandBtn {
+      background: none;
+      border: none;
+      padding: 0;
+      text-align: left;
+      cursor: pointer;
+      color: inherit;
+      transition: opacity 0.14s ease;
+    }
+    .brandBtn:hover {
+      opacity: 0.85;
+    }
+    body.is-playing .brandBtn {
+      cursor: default;
+    }
+    body.is-playing .brandBtn:hover {
+      opacity: 1;
+    }
+
+    /* Idle view — intentional 3-zone layout */
+    .idleMain {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+    .idleHero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
       text-align: center;
     }
-    .ruleBadges {
+    .idleKicker {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .idleTitle {
+      margin: 0;
+      font-size: clamp(28px, 4.5vw, 38px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.08;
+      text-align: center;
+    }
+    .idleSpecs {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      line-height: 1.4;
+      font-variant-numeric: tabular-nums;
+    }
+    .modePanel {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: var(--shadow-sm);
+    }
+    .seg.modeSeg {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      padding: 4px;
+      gap: 4px;
+    }
+    .seg.modeSeg button {
+      min-height: 40px;
+      padding: 8px 6px;
+      font-size: 13px;
+      text-align: center;
+    }
+    .modeNote {
+      display: none;
       align-items: center;
       justify-content: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-2);
+      text-align: center;
+    }
+    .modeNote.show {
+      display: flex;
+    }
+    .modeNote.good {
+      background: var(--good-soft);
+      border-color: var(--good-border);
+      color: var(--good);
+    }
+    .modeTools {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
-    .idleActions {
+    .modeTools .btn {
+      width: 100%;
+      min-height: 38px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+    .idleCta {
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 10px;
       width: 100%;
-      max-width: 280px;
+      max-width: 440px;
     }
-    .idleActions .btn.primary {
+    .idleCta .btn.primary {
       width: 100%;
+      height: 54px;
+      font-size: 17px;
+      border-radius: 15px;
     }
     .idleHint {
       font-size: 12px;
@@ -304,6 +413,25 @@
       border: 1px solid var(--border-strong);
       background: var(--surface);
       color: var(--ink);
+    }
+    .summaryNav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .summaryBadges {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    body[data-view="idle"] .stage {
+      padding: 36px 24px;
+    }
+    #viewIdle.active {
+      gap: 22px;
     }
 
     /* Playing view */
@@ -934,7 +1062,17 @@
       gap: 14px;
     }
     body.is-touch #viewIdle.active {
-      padding: 16px 16px calc(16px + var(--safe-bot));
+      justify-content: space-between;
+      padding: 14px 16px calc(16px + var(--safe-bot));
+      gap: 16px;
+    }
+    body.is-touch .idleMain {
+      flex: 1;
+      justify-content: center;
+      gap: 20px;
+    }
+    body.is-touch[data-view="idle"] .stage {
+      padding: 0;
     }
     body.is-touch #viewPlay.active {
       justify-content: space-between;
@@ -1101,7 +1239,17 @@
         gap: 14px;
       }
       #viewIdle.active {
-        padding: 16px 16px calc(16px + var(--safe-bot));
+        justify-content: space-between;
+        padding: 14px 16px calc(16px + var(--safe-bot));
+        gap: 16px;
+      }
+      .idleMain {
+        flex: 1;
+        justify-content: center;
+        gap: 20px;
+      }
+      body[data-view="idle"] .stage {
+        padding: 0;
       }
       #viewPlay.active {
         justify-content: space-between;
@@ -1159,16 +1307,16 @@
     }
   </style>
 </head>
-<body>
+<body data-view="idle">
   <div class="gameShell">
     <header class="topbar">
-      <div class="brand">
+      <button id="brandHomeBtn" class="brand brandBtn" type="button" title="Til startskjerm">
         <img class="brandLogo" src="/logo.png" alt="1-minutts gangetrening" />
         <div class="brandText">
           <h1 class="brandTitle">1-minutts gangetrening</h1>
           <span class="brandSub">Gangetabellen på tid</span>
         </div>
-      </div>
+      </button>
 
       <div class="topbarActions">
         <button id="mobileStopBtn" class="btn danger sm mobileStopBtn" type="button">Stopp</button>
@@ -1244,35 +1392,50 @@
       <section class="stage">
         <!-- Idle View -->
         <div id="viewIdle" class="stageView active">
-          <h2 class="idleTitle">Klar for 1 minutt?</h2>
+          <div class="idleMain">
+            <div class="idleHero">
+              <div id="idleKicker" class="idleKicker">KLASSISK • 1–10</div>
+              <h2 class="idleTitle">Klar for 1 minutt?</h2>
+              <div id="idleSpecs" class="idleSpecs">60 sek · 3 liv · +0.5s per riktig · maks ×3</div>
+            </div>
 
-          <div class="seg" role="group" aria-label="Velg tabell eller modus">
-            <button id="d5" type="button">1–5</button>
-            <button id="d10" type="button" class="active">1–10</button>
-            <button id="d12" type="button">1–12</button>
-            <button id="dDaily" type="button">Dagens</button>
+            <div class="modePanel">
+              <div class="seg modeSeg" role="group" aria-label="Velg tabell eller modus">
+                <button id="d5" type="button">1–5</button>
+                <button id="d10" type="button" class="active">1–10</button>
+                <button id="d12" type="button">1–12</button>
+                <button id="dDaily" type="button">Dagens</button>
+              </div>
+
+              <div id="modeNote" class="modeNote"></div>
+
+              <div class="modeTools">
+                <button id="openCustomizeBtn" class="btn secondary sm" type="button">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="4" y1="21" x2="4" y2="14"></line>
+                    <line x1="4" y1="10" x2="4" y2="3"></line>
+                    <line x1="12" y1="21" x2="12" y2="12"></line>
+                    <line x1="12" y1="8" x2="12" y2="3"></line>
+                    <line x1="20" y1="21" x2="20" y2="16"></line>
+                    <line x1="20" y1="12" x2="20" y2="3"></line>
+                    <line x1="2" y1="14" x2="6" y2="14"></line>
+                    <line x1="10" y1="8" x2="14" y2="8"></line>
+                    <line x1="18" y1="16" x2="22" y2="16"></line>
+                  </svg>
+                  <span id="customizeBtnLabel">Tilpass øving</span>
+                </button>
+                <button id="quickWeakBtn" class="btn secondary sm" type="button">Ferdighetskart</button>
+              </div>
+            </div>
           </div>
 
-          <div class="idleLinksRow">
-            <button id="openCustomizeBtn" class="btn ghost sm" type="button">Tilpass øving…</button>
-            <button id="quickWeakBtn" class="btn secondary sm" type="button" style="display:none;">Øv på svakeste</button>
-          </div>
-
-          <div class="ruleBadges" id="ruleBadges">
-            <span class="pillBadge">60 sek</span>
-            <span class="pillBadge">3 liv</span>
-            <span class="pillBadge accent" id="ruleBonus">+0.5s per riktig</span>
-            <span class="pillBadge" id="ruleMaxCombo">Maks kombo x3</span>
-          </div>
-
-          <div class="idleActions">
+          <div class="idleCta">
             <button id="startBtn" class="btn primary lg" type="button">Start spill</button>
-            <div class="idleHint desktopOnly">Eller trykk <span class="kbd">Enter</span></div>
-          </div>
-
-          <div class="mobileBottomActions">
-            <button id="mobileMyScoresBtn" class="btn secondary" type="button">Mine topp 10</button>
-            <button id="mobileOthersBtn" class="btn secondary classOnly" type="button">Toppliste</button>
+            <div class="idleHint desktopOnly">Trykk <span class="kbd">Enter</span> for å starte</div>
+            <div class="mobileBottomActions">
+              <button id="mobileMyScoresBtn" class="btn secondary" type="button">Mine topp 10</button>
+              <button id="mobileOthersBtn" class="btn secondary classOnly" type="button">Toppliste</button>
+            </div>
           </div>
         </div>
 
@@ -1322,19 +1485,26 @@
         <div id="viewSummary" class="stageView">
           <div class="summaryWrap">
             <div class="summaryScroll">
+              <div class="summaryNav">
+                <button id="summaryBackBtn" class="btn ghost sm" type="button">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M19 12H5"></path>
+                    <path d="M12 19l-7-7 7-7"></path>
+                  </svg>
+                  <span>Tilbake</span>
+                </button>
+                <div class="summaryBadges">
+                  <span id="summaryReason" class="pillBadge">Tiden er ute</span>
+                  <span id="pbBadge" class="pillBadge good" style="display:none;">Ny personlig rekord!</span>
+                </div>
+              </div>
+
               <div class="summaryHeader">
                 <div class="summaryScoreBlock">
                   <div class="summaryKicker">
                     <span id="summaryTitle">Ferdig</span>
-                    <span id="summaryReason" class="pillBadge">Tiden er ute</span>
-                    <span id="pbBadge" class="pillBadge good" style="display:none;">Ny personlig rekord!</span>
                   </div>
                   <div class="summaryScore"><span id="finishPoints">0</span><span>poeng</span></div>
-                </div>
-                <div class="seg" role="group" aria-label="Velg tabell til neste runde">
-                  <button id="sd5" type="button">1–5</button>
-                  <button id="sd10" type="button" class="active">1–10</button>
-                  <button id="sd12" type="button">1–12</button>
                 </div>
               </div>
 

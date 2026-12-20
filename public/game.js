@@ -418,14 +418,17 @@ import {
   const viewPlay = document.getElementById("viewPlay");
   const viewSummary = document.getElementById("viewSummary");
 
-  const ruleBadgesEl = document.getElementById("ruleBadges");
+  const brandHomeBtn = document.getElementById("brandHomeBtn");
+  const idleKickerEl = document.getElementById("idleKicker");
+  const idleSpecsEl = document.getElementById("idleSpecs");
+  const modeNoteEl = document.getElementById("modeNote");
+  const customizeBtnLabelEl = document.getElementById("customizeBtnLabel");
+  const summaryBackBtn = document.getElementById("summaryBackBtn");
+
   const d5 = document.getElementById("d5");
   const d10 = document.getElementById("d10");
   const d12 = document.getElementById("d12");
   const dDaily = document.getElementById("dDaily");
-  const sd5 = document.getElementById("sd5");
-  const sd10 = document.getElementById("sd10");
-  const sd12 = document.getElementById("sd12");
 
   const openCustomizeBtn = document.getElementById("openCustomizeBtn");
   const quickWeakBtn = document.getElementById("quickWeakBtn");
@@ -518,9 +521,26 @@ import {
 
   // ========= Views & Modals =========
   function setStageView(name) {
+    document.body.dataset.view = name;
     viewIdle.classList.toggle("active", name === "idle");
     viewPlay.classList.toggle("active", name === "play");
     viewSummary.classList.toggle("active", name === "summary");
+  }
+
+  function goToStart() {
+    if (running) return;
+    clearPauseTimer();
+    stopClock();
+    time = INITIAL_TIME;
+    points = 0;
+    streak = 0;
+    lives = INITIAL_LIVES;
+    clearFeedback();
+    revengeBadgeEl.classList.remove("show");
+    document.body.classList.remove("is-playing");
+    setStageView("idle");
+    syncModeButtons();
+    updateUI();
   }
 
   function anyModalOpen() {
@@ -590,59 +610,69 @@ import {
     d12.classList.toggle("active", gameMode === "classic" && maxFactor === 12);
     dDaily.classList.toggle("active", gameMode === "daily");
 
-    sd5.classList.toggle("active", gameMode === "classic" && maxFactor === 5);
-    sd10.classList.toggle("active", gameMode === "classic" && maxFactor === 10);
-    sd12.classList.toggle("active", gameMode === "classic" && maxFactor === 12);
-
     const eff = effectiveMaxFactor();
     const bonus = fmtBonus(timeBonusPerCorrect(eff));
     const maxMult = multiplierFromStageIndex(maxStageForDifficulty(eff));
 
-    const badges = [
-      `<span class="pillBadge">60 sek</span>`,
-      `<span class="pillBadge">3 liv</span>`,
-      `<span class="pillBadge accent">+${bonus}s per riktig</span>`,
-    ];
+    // Intentional hero kicker, spec line, and optional mode note
+    modeNoteEl.className = "modeNote";
+    modeNoteEl.textContent = "";
 
     if (gameMode === "daily") {
-      badges.push(`<span class="pillBadge">Samme oppgaver for alle</span>`);
-      if (dailyState?.date === getLocalDateKey() && dailyState?.bestPoints > 0) {
-        badges.push(`<span class="pillBadge good">I dag: ${dailyState.bestPoints}p</span>`);
+      const todayKey = getLocalDateKey();
+      idleKickerEl.textContent = `DAGENS UTFORDRING • ${fmtDayShort(todayKey)}`;
+      idleSpecsEl.textContent = "60 sek · 3 liv · +0.5s · samme oppgaver for alle i dag";
+      const parts = [];
+      if (dailyState?.date === todayKey && dailyState?.bestPoints > 0) {
+        parts.push(`I dag: ${dailyState.bestPoints}p`);
       }
       if (dailyState?.streakDays > 0) {
-        badges.push(`<span class="pillBadge">${dailyState.streakDays}d streak</span>`);
+        parts.push(`${dailyState.streakDays} dagers streak`);
+      }
+      if (parts.length > 0) {
+        modeNoteEl.textContent = parts.join(" · ");
+        modeNoteEl.className = "modeNote show good";
       }
     } else if (gameMode === "weakest") {
-      badges.push(`<span class="pillBadge">Øvingsmodus • ikke rangert</span>`);
-      if (operation !== "mul") badges.push(`<span class="pillBadge">${opLabel(operation)}</span>`);
+      idleKickerEl.textContent = "MÅLRETTET ØVING • MINE SVAKESTE";
+      idleSpecsEl.textContent = `60 sek · 3 liv · +${bonus}s · øvingsmodus (ikke rangert)`;
+      modeNoteEl.textContent =
+        operation !== "mul"
+          ? `${opLabel(operation)} · fokuserer på dine røde og tregeste stykker`
+          : "Fokuserer på dine røde og tregeste stykker";
+      modeNoteEl.className = "modeNote show";
     } else if (gameMode === "custom") {
+      idleKickerEl.textContent = `ØVINGSMODUS • ${opLabel(operation).toUpperCase()}`;
+      idleSpecsEl.textContent = `60 sek · 3 liv · +${bonus}s · øvingsmodus (ikke rangert)`;
       const tblLabel =
-        selectedTables.length <= 4
-          ? selectedTables.join(", ")
-          : `${selectedTables.length} tabeller`;
-      badges.push(`<span class="pillBadge">${opLabel(operation)} • ${tblLabel}</span>`);
-      badges.push(`<span class="pillBadge">Ikke rangert</span>`);
+        selectedTables.length <= 5
+          ? `Tabell ${selectedTables.join(", ")}`
+          : `${selectedTables.length} tabeller valgt`;
+      modeNoteEl.textContent = `${opLabel(operation)} · ${tblLabel}`;
+      modeNoteEl.className = "modeNote show";
     } else {
-      badges.push(`<span class="pillBadge">Maks kombo x${maxMult}</span>`);
+      idleKickerEl.textContent = `KLASSISK • 1–${maxFactor}`;
+      idleSpecsEl.textContent = `60 sek · 3 liv · +${bonus}s per riktig · maks ×${maxMult}`;
     }
 
-    ruleBadgesEl.innerHTML = badges.join("");
-
-    if (gameMode === "custom") {
-      openCustomizeBtn.textContent = `Øving: ${opLabel(operation)} (${selectedTables.length})…`;
-    } else if (gameMode === "weakest") {
-      openCustomizeBtn.textContent = `Øving: Mine svakeste…`;
-    } else {
-      openCustomizeBtn.textContent = "Tilpass øving…";
+    if (customizeBtnLabelEl) {
+      if (gameMode === "custom") {
+        customizeBtnLabelEl.textContent = `${opLabel(operation)} (${selectedTables.length})`;
+      } else if (gameMode === "weakest") {
+        customizeBtnLabelEl.textContent = "Endre øving";
+      } else {
+        customizeBtnLabelEl.textContent = "Tilpass øving";
+      }
     }
 
     const summary = getMasterySummary(masteryMap, 12);
     if (quickWeakBtn) {
       if (summary.weak > 0) {
-        quickWeakBtn.style.display = "inline-flex";
         quickWeakBtn.textContent = `Øv på svakeste (${summary.weak})`;
+        quickWeakBtn.dataset.action = "weakest";
       } else {
-        quickWeakBtn.style.display = "none";
+        quickWeakBtn.textContent = `Ferdighetskart (${summary.mastered}/${summary.total})`;
+        quickWeakBtn.dataset.action = "heatmap";
       }
     }
 
@@ -1188,9 +1218,6 @@ import {
       });
     }
 
-    if (isHistorical) {
-      setClassicDifficulty(maxFactorLocal);
-    }
     setStageView("summary");
     updateUI();
   }
@@ -1586,9 +1613,6 @@ import {
     { el: d5, n: 5 },
     { el: d10, n: 10 },
     { el: d12, n: 12 },
-    { el: sd5, n: 5 },
-    { el: sd10, n: 10 },
-    { el: sd12, n: 12 },
   ].forEach(({ el, n }) => {
     el.addEventListener("click", () => {
       if (!running) setClassicDifficulty(n);
@@ -1601,10 +1625,27 @@ import {
 
   quickWeakBtn.addEventListener("click", () => {
     if (running) return;
-    gameMode = "weakest";
-    operation = "mul";
-    syncModeButtons();
-    startGame();
+    if (quickWeakBtn.dataset.action === "weakest") {
+      gameMode = "weakest";
+      operation = "mul";
+      syncModeButtons();
+      startGame();
+    } else {
+      openHeatmapModal();
+    }
+  });
+
+  summaryBackBtn.addEventListener("click", goToStart);
+  brandHomeBtn.addEventListener("click", () => {
+    if (running) return;
+    closeHeatmapModal();
+    closeCustomizeModal();
+    closeOthersModal();
+    myScoresModal.classList.remove("open");
+    if (profileModal.classList.contains("open") && profileCanClose) {
+      closeProfileModal(null);
+    }
+    goToStart();
   });
 
   startBtn.addEventListener("click", startGame);
@@ -1650,6 +1691,7 @@ import {
       else if (othersModal.classList.contains("open")) closeOthersModal();
       else if (myScoresModal.classList.contains("open")) myScoresModal.classList.remove("open");
       else if (profileModal.classList.contains("open") && profileCanClose) closeProfileModal(null);
+      else if (!running && viewSummary.classList.contains("active")) goToStart();
       return;
     }
 
