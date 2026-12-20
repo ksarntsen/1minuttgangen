@@ -1,8 +1,9 @@
-const CACHE_NAME = "mult-game-shell-v1";
+const CACHE_NAME = "mult-game-shell-v2";
 const PRECACHE_URLS = [
   "/",
   "/styles.css",
   "/theme.js",
+  "/engine.js",
   "/game.js",
   "/logo.png",
   "/manifest.json",

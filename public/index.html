@@ -134,6 +134,75 @@
       color: var(--bad);
       animation: urgentPulse 0.65s ease-in-out infinite alternate;
     }
+    .statValue.overtime {
+      color: #0284c7;
+    }
+    [data-theme="dark"] .statValue.overtime {
+      color: #38bdf8;
+    }
+    .ghostDelta {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: var(--radius-pill);
+      margin-left: 4px;
+      display: none;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .ghostDelta.show {
+      display: inline-flex;
+      align-items: center;
+    }
+    .ghostDelta.ahead {
+      background: var(--good-soft);
+      color: var(--good);
+    }
+    .ghostDelta.behind {
+      background: var(--surface-3);
+      color: var(--muted);
+    }
+
+    .idleLinksRow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .revengeSlot {
+      min-height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .revengeBadge {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--warn-soft);
+      border: 1px solid rgba(217, 119, 6, 0.35);
+      color: var(--warn);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+    .revengeBadge.show {
+      display: inline-flex;
+      animation: scaleIn 0.14s ease-out;
+    }
+
+    .equationWrap.is-missing .answerInput {
+      width: 108px;
+    }
+    .equationWrap.is-missing .answerDisplay {
+      min-width: 82px;
+      padding: 0 12px;
+    }
 
     .hearts {
       display: inline-flex;
@@ -1119,6 +1188,14 @@
           </svg>
           <span class="hideMobileLabel">Toppliste</span>
         </button>
+        <button id="openHeatmapBtn" class="iconBtn" type="button" title="Ferdighetskart 12×12" aria-label="Ferdighetskart 12×12">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+          </svg>
+        </button>
         <button id="themeToggle" class="iconBtn" type="button" aria-label="Bytt tema"></button>
       </div>
     </header>
@@ -1133,7 +1210,7 @@
           </div>
           <div class="statTile">
             <span class="statLabel">Poeng</span>
-            <span class="statValue" id="points">0</span>
+            <span class="statValue"><span id="points">0</span><span id="ghostDelta" class="ghostDelta" aria-live="off"></span></span>
           </div>
           <div class="statTile">
             <span class="statLabel">Streak</span>
@@ -1169,13 +1246,19 @@
         <div id="viewIdle" class="stageView active">
           <h2 class="idleTitle">Klar for 1 minutt?</h2>
 
-          <div class="seg" role="group" aria-label="Velg tabell">
+          <div class="seg" role="group" aria-label="Velg tabell eller modus">
             <button id="d5" type="button">1–5</button>
             <button id="d10" type="button" class="active">1–10</button>
             <button id="d12" type="button">1–12</button>
+            <button id="dDaily" type="button">Dagens</button>
           </div>
 
-          <div class="ruleBadges">
+          <div class="idleLinksRow">
+            <button id="openCustomizeBtn" class="btn ghost sm" type="button">Tilpass øving…</button>
+            <button id="quickWeakBtn" class="btn secondary sm" type="button" style="display:none;">Øv på svakeste</button>
+          </div>
+
+          <div class="ruleBadges" id="ruleBadges">
             <span class="pillBadge">60 sek</span>
             <span class="pillBadge">3 liv</span>
             <span class="pillBadge accent" id="ruleBonus">+0.5s per riktig</span>
@@ -1200,12 +1283,16 @@
           </div>
 
           <div class="playCenterBlock">
+            <div class="revengeSlot">
+              <span id="revengeBadge" class="revengeBadge">Revanche</span>
+            </div>
             <div class="equationWrap" id="equationWrap">
-              <div class="equationText" id="problemText">7 × 8 =</div>
+              <span class="equationText" id="problemLeft">7 × 8 =</span>
               <input id="answerInput" class="answerInput" type="text" inputmode="numeric" autocomplete="off"
                      placeholder="?" aria-label="Svarfelt" />
               <div id="answerDisplay" class="answerDisplay empty" role="button" tabindex="0"
                    aria-label="Svar (trykk for å slette, hold for å tømme)">?</div>
+              <span class="equationText" id="problemRight" style="display:none;"></span>
             </div>
 
             <div class="feedbackSlot" aria-live="polite">
@@ -1269,6 +1356,7 @@
 
             <div class="summaryActions">
               <button id="playAgainBtn" class="btn primary lg" type="button">Spill igjen</button>
+              <button id="summaryHeatmapBtn" class="btn secondary" type="button">Ferdighetskart</button>
               <button id="summaryOthersBtn" class="btn secondary classOnly" type="button">Andres highscores</button>
               <button id="summaryMyScoresBtn" class="btn secondary mobileOnlyBtn" style="display:none;" type="button">Mine topp 10</button>
             </div>
@@ -1386,6 +1474,78 @@
     </div>
   </div>
 
-  <script src="/game.js"></script>
+  <!-- Customize Practice Modal -->
+  <div id="customizeModal" class="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="customizeTitle">
+    <div class="modalCard">
+      <div class="sheetHandle" aria-hidden="true"></div>
+      <div class="modalHeader">
+        <div>
+          <h2 id="customizeTitle">Tilpass øving</h2>
+          <div class="modalSub">Øvingsmodus er ikke rangert på topplister.</div>
+        </div>
+        <button id="closeCustomizeBtn" class="btn ghost sm" type="button">Lukk</button>
+      </div>
+      <div class="modalBody" style="display:flex; flex-direction:column; gap:16px;">
+        <div class="field">
+          <span class="fieldLabel">Oppgavetype</span>
+          <div class="seg" role="tablist" aria-label="Oppgavetype" style="width:100%; justify-content:space-between;">
+            <button id="opMulBtn" type="button" class="active" style="flex:1; padding:8px 10px;">Ganging (×)</button>
+            <button id="opMissingBtn" type="button" style="flex:1; padding:8px 10px;">× ? =</button>
+            <button id="opDivBtn" type="button" style="flex:1; padding:8px 10px;">Divisjon (÷)</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="fieldLabel">Hurtigvalg</span>
+          <div class="presetRow">
+            <button id="preset1to10" class="btn secondary sm" type="button">Alle 1–10</button>
+            <button id="presetHard" class="btn secondary sm" type="button">Vanskelige 6–9</button>
+            <button id="presetWeakest" class="btn secondary sm" type="button">Mine svakeste</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="fieldLabel">Velg tabeller</span>
+          <div id="tablePickerGrid" class="tablePickerGrid" role="group" aria-label="Velg tabeller 1 til 12"></div>
+        </div>
+      </div>
+      <div class="modalFooter">
+        <button id="resetClassicBtn" class="btn ghost sm" type="button">Tilbakestill til klassisk</button>
+        <button id="startCustomBtn" class="btn primary sm" type="button">Start øving</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 12x12 Fluency Heatmap Modal -->
+  <div id="heatmapModal" class="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="heatmapTitle">
+    <div class="modalCard wide">
+      <div class="sheetHandle" aria-hidden="true"></div>
+      <div class="modalHeader">
+        <div>
+          <h2 id="heatmapTitle">Ferdighetskart 12×12</h2>
+          <div id="heatmapSummary" class="modalSub">0/78 mestret</div>
+        </div>
+        <button id="closeHeatmapBtn" class="btn ghost sm" type="button">Lukk</button>
+      </div>
+      <div class="modalBody" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="heatmapLegend">
+          <span class="hmLegendItem"><span class="hmSwatch hm-mastered"></span>Rask (&le;1.8s)</span>
+          <span class="hmLegendItem"><span class="hmSwatch hm-learning"></span>På vei</span>
+          <span class="hmLegendItem"><span class="hmSwatch hm-weak"></span>Øv mer</span>
+          <span class="hmLegendItem"><span class="hmSwatch hm-unseen"></span>Usett</span>
+        </div>
+        <div class="heatmapWrap">
+          <div id="heatmapGrid" class="heatmapGrid" role="grid" aria-label="12 ganger 12 ferdighetskart"></div>
+        </div>
+        <div id="heatmapDetail" class="heatmapDetail">Trykk på en rute for detaljer.</div>
+      </div>
+      <div class="modalFooter">
+        <button id="resetHeatmapBtn" class="btn ghost sm" type="button">Nullstill kart</button>
+        <button id="trainWeakestBtn" class="btn primary sm" type="button">Øv på mine svakeste</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/game.js"></script>
 </body>
 </html>

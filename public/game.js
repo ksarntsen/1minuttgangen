@@ -1,13 +1,37 @@
+import {
+  basePointsForProblem,
+  canonicalFactKey,
+  classForStage,
+  classifyMastery,
+  createQuestionDeck,
+  dailySeedString,
+  getLocalDateKey,
+  getMasterySummary,
+  interpolateGhostScore,
+  maxStageForDifficulty,
+  multiplierFromStageIndex,
+  nextThreshold,
+  stageIndexFromStreak,
+  stageSpan,
+  stageStart,
+  timeBonusPerCorrect,
+  updateMastery,
+} from "./engine.js";
+
 (() => {
   const CLASS_MODE = document.documentElement.dataset.mode === "class";
   const LS_PROFILE_KEY = "multTrainerProfileV1";
   const LS_LOCAL_SCORES_KEY = "multTrainerLocalScoresV1";
+  const LS_MASTERY_KEY = "multTrainerMasteryV1";
+  const LS_PB_CURVES_KEY = "multTrainerPbCurvesV1";
+  const LS_DAILY_KEY = "multTrainerDailyV1";
+
   const MAX_SCORES = 10;
   const WRONG_PAUSE_MS = 1300;
   const INITIAL_TIME = 60.0;
   const INITIAL_LIVES = 3;
 
-  // Detect touch-first devices for single-screen numpad mode
+  // ========= Touch Detection =========
   const isTouchQuery = window.matchMedia && window.matchMedia("(pointer: coarse)");
   function syncTouchClass() {
     const mobile = window.innerWidth <= 768 || Boolean(isTouchQuery && isTouchQuery.matches);
@@ -29,9 +53,19 @@
   let streak = 0;
   let bestStreak = 0;
   let lives = INITIAL_LIVES;
-  let a = 0;
-  let b = 0;
+
+  let gameMode = "classic"; // "classic" | "daily" | "custom" | "weakest"
   let maxFactor = 10;
+  let operation = "mul"; // "mul" | "missing" | "div"
+  let selectedTables = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  let draftOp = "mul";
+  let draftTables = new Set(selectedTables);
+
+  let activeDeck = null;
+  let currentQuestion = null;
+  let activeGhostCurve = null;
+  let currentCurve = [];
+  let currentDateKey = getLocalDateKey();
 
   let answerStr = "";
   let inputLocked = true;
@@ -47,10 +81,86 @@
   let pauseTimerId = null;
   let wakeLock = null;
   let flashGoodTimerId = null;
+
   let myScoresCache = [];
+  let masteryMap = loadJson(LS_MASTERY_KEY, {});
+  let pbCurves = loadJson(LS_PB_CURVES_KEY, {});
+  let dailyState = loadJson(LS_DAILY_KEY, {});
   let othersView = "class";
   let profileCanClose = false;
   let profileResolver = null;
+  let selectedHeatmapCell = null;
+
+  // ========= Helpers =========
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {}
+  }
+
+  function fmtBonus(x) {
+    return String(x).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  }
+
+  function fmtSec(x) {
+    return Number(x).toFixed(1);
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, "0");
+  }
+
+  function fmtDate(ts) {
+    const d = new Date(ts);
+    return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${String(d.getFullYear()).slice(-2)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  }
+
+  function fmtDayShort(dateKey) {
+    const parts = String(dateKey || "").split("-");
+    if (parts.length !== 3) return dateKey;
+    return `${Number(parts[2])}.${Number(parts[1])}.`;
+  }
+
+  function opLabel(op) {
+    if (op === "missing") return "× ? =";
+    if (op === "div") return "Divisjon";
+    return "Ganging";
+  }
+
+  function effectiveMaxFactor() {
+    if (gameMode === "daily") return 10;
+    if (gameMode === "weakest") return 12;
+    if (gameMode === "custom") {
+      return selectedTables.some((n) => n > 10) ? 12 : 10;
+    }
+    return maxFactor;
+  }
+
+  function rankedKey() {
+    if (gameMode === "classic") return `classic-${maxFactor}`;
+    if (gameMode === "daily") return `daily-${currentDateKey}`;
+    return null;
+  }
+
+  function computeSlowestCorrectTop3(list) {
+    if (!Array.isArray(list) || list.length === 0) return [];
+    return list
+      .slice()
+      .filter((x) => x && Number.isFinite(x.sec) && x.sec >= 0)
+      .sort((p, q) => q.sec - p.sec)
+      .slice(0, 3);
+  }
 
   function haptic(pattern) {
     try {
@@ -80,122 +190,7 @@
     } catch {}
   }
 
-  function flashAnswerGood() {
-    if (flashGoodTimerId) {
-      clearTimeout(flashGoodTimerId);
-      flashGoodTimerId = null;
-    }
-    answerInput.classList.remove("flash-good");
-    answerDisplayEl.classList.remove("flash-good");
-    void answerInput.offsetWidth;
-    answerInput.classList.add("flash-good");
-    answerDisplayEl.classList.add("flash-good");
-    flashGoodTimerId = setTimeout(() => {
-      answerInput.classList.remove("flash-good");
-      answerDisplayEl.classList.remove("flash-good");
-      flashGoodTimerId = null;
-    }, 220);
-  }
-
-  // ========= Exact Scoring Rules (preserved) =========
-  function timeBonusPerCorrect() {
-    if (maxFactor <= 5) return 0.4;
-    if (maxFactor <= 10) return 0.5;
-    return 0.75;
-  }
-
-  function fmtBonus(x) {
-    return String(x).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
-  }
-
-  function fmtSec(x) {
-    return Number(x).toFixed(1);
-  }
-
-  function maxStageForDifficulty() {
-    if (maxFactor <= 5) return 1;
-    if (maxFactor <= 10) return 2;
-    return 3;
-  }
-
-  function stageIndexFromStreak(s) {
-    let idx = 0;
-    if (s >= 15) idx = 3;
-    else if (s >= 10) idx = 2;
-    else if (s >= 5) idx = 1;
-    else idx = 0;
-    return Math.min(idx, maxStageForDifficulty());
-  }
-
-  function stageStart(i) {
-    return [0, 5, 10, 15][i] ?? 0;
-  }
-
-  function stageSpan() {
-    return 5;
-  }
-
-  function multiplierFromStageIndex(i) {
-    if (i === 3) return 5;
-    return i + 1;
-  }
-
-  function classForStage(i) {
-    if (i === 0) return "stage1";
-    if (i === 1) return "stage2";
-    if (i === 2) return "stage3";
-    return "max";
-  }
-
-  function nextThreshold(s) {
-    const cap = maxStageForDifficulty();
-    if (cap === 1) return 5;
-    if (cap === 2) return s < 5 ? 5 : 10;
-    if (s < 5) return 5;
-    if (s < 10) return 10;
-    if (s < 15) return 15;
-    return 20;
-  }
-
-  function factorWeight(x) {
-    if (x === 10) return 0;
-    if (x <= 2) return 0;
-    if (x <= 5) return 1;
-    if (x <= 7) return 2;
-    if (x <= 9) return 3;
-    if (x === 11) return 4;
-    if (x === 12) return 6;
-    return 4;
-  }
-
-  function basePointsForProblem(x, y) {
-    const hasTen = x === 10 || y === 10;
-    const w = factorWeight(x) + factorWeight(y);
-    let base = 1 + Math.floor(w / 2);
-    const product = x * y;
-    if (!hasTen && product >= 80) base += 1;
-    return base;
-  }
-
-  function computeSlowestCorrectTop3(list) {
-    if (!Array.isArray(list) || list.length === 0) return [];
-    return list
-      .slice()
-      .filter((x) => x && Number.isFinite(x.sec) && x.sec >= 0)
-      .sort((p, q) => q.sec - p.sec)
-      .slice(0, 3);
-  }
-
-  // ========= Normalization & Formatting =========
-  function pad2(n) {
-    return String(n).padStart(2, "0");
-  }
-
-  function fmtDate(ts) {
-    const d = new Date(ts);
-    return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${String(d.getFullYear()).slice(-2)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-  }
-
+  // ========= Normalization =========
   function normalizeSlowestCorrect(arr) {
     if (!Array.isArray(arr)) return [];
     return arr
@@ -213,6 +208,7 @@
         b: Number(m.b),
         correctAnswer: Number(m.correctAnswer),
         sec: Number(m.sec),
+        expr: m.expr ? String(m.expr) : "",
       }));
   }
 
@@ -228,6 +224,7 @@
       elapsedSec: Number(e?.elapsedSec) || 0,
       avgSec: Number(e?.avgSec) || 0,
       reasonText: String(e?.reasonText || "Tidligere runde"),
+      modeTag: e?.modeTag ? String(e.modeTag) : "",
       mistakes: Array.isArray(e?.mistakes) ? e.mistakes : [],
       slowestCorrect: normalizeSlowestCorrect(e?.slowestCorrect),
       name: String(e?.name || ""),
@@ -248,6 +245,7 @@
         b: Number(m.b),
         userAnswer: Number.isFinite(Number(m.userAnswer)) ? Number(m.userAnswer) : 0,
         correctAnswer: Number(m.correctAnswer),
+        expr: m.expr ? String(m.expr) : "",
       }));
 
     if (!safe.avgSec && safe.attempts > 0 && safe.elapsedSec > 0) {
@@ -259,27 +257,19 @@
     return safe;
   }
 
-  // ========= Profile Storage =========
+  // ========= Profile & Local Scores Storage =========
   function getStoredProfile() {
-    try {
-      const raw = localStorage.getItem(LS_PROFILE_KEY);
-      if (!raw) return null;
-      const obj = JSON.parse(raw);
-      if (!obj || typeof obj !== "object") return null;
-      return {
-        playerId: String(obj.playerId || ""),
-        name: String(obj.name || ""),
-        className: String(obj.className || ""),
-      };
-    } catch {
-      return null;
-    }
+    const obj = loadJson(LS_PROFILE_KEY, null);
+    if (!obj) return null;
+    return {
+      playerId: String(obj.playerId || ""),
+      name: String(obj.name || ""),
+      className: String(obj.className || ""),
+    };
   }
 
   function saveProfile(p) {
-    try {
-      localStorage.setItem(LS_PROFILE_KEY, JSON.stringify(p));
-    } catch {}
+    saveJson(LS_PROFILE_KEY, p);
   }
 
   function sortScores(list) {
@@ -329,6 +319,29 @@
   function isRealClassName(x) {
     const s = String(x || "").trim();
     return Boolean(s) && s.toLowerCase() !== "ukjent";
+  }
+
+  function updateDailyState(dateKey, pts) {
+    const prevDate = dailyState?.lastCompletedDate || "";
+    let streakDays = Number(dailyState?.streakDays) || 0;
+
+    if (prevDate !== dateKey) {
+      const d = new Date(`${dateKey}T12:00:00`);
+      d.setDate(d.getDate() - 1);
+      const yesterday = getLocalDateKey(d);
+      streakDays = prevDate === yesterday ? streakDays + 1 : 1;
+    }
+
+    const bestPoints =
+      dailyState?.date === dateKey ? Math.max(Number(dailyState.bestPoints) || 0, pts) : pts;
+
+    dailyState = {
+      date: dateKey,
+      bestPoints,
+      streakDays,
+      lastCompletedDate: dateKey,
+    };
+    saveJson(LS_DAILY_KEY, dailyState);
   }
 
   // ========= API =========
@@ -391,6 +404,7 @@
   const timeWrapEl = document.getElementById("timeWrap");
   const timeLeftEl = document.getElementById("timeLeft");
   const pointsEl = document.getElementById("points");
+  const ghostDeltaEl = document.getElementById("ghostDelta");
   const streakEl = document.getElementById("streak");
   const heartsEl = document.getElementById("hearts");
   const timeBarEl = document.getElementById("timeBar");
@@ -404,31 +418,27 @@
   const viewPlay = document.getElementById("viewPlay");
   const viewSummary = document.getElementById("viewSummary");
 
-  const ruleBonusEl = document.getElementById("ruleBonus");
-  const ruleMaxComboEl = document.getElementById("ruleMaxCombo");
-
+  const ruleBadgesEl = document.getElementById("ruleBadges");
   const d5 = document.getElementById("d5");
   const d10 = document.getElementById("d10");
   const d12 = document.getElementById("d12");
+  const dDaily = document.getElementById("dDaily");
   const sd5 = document.getElementById("sd5");
   const sd10 = document.getElementById("sd10");
   const sd12 = document.getElementById("sd12");
-  const diffButtons = [
-    { n: 5, el: d5 },
-    { n: 10, el: d10 },
-    { n: 12, el: d12 },
-    { n: 5, el: sd5 },
-    { n: 10, el: sd10 },
-    { n: 12, el: sd12 },
-  ];
+
+  const openCustomizeBtn = document.getElementById("openCustomizeBtn");
+  const quickWeakBtn = document.getElementById("quickWeakBtn");
 
   const startBtn = document.getElementById("startBtn");
   const playAgainBtn = document.getElementById("playAgainBtn");
   const stopBtn = document.getElementById("stopBtn");
   const mobileStopBtn = document.getElementById("mobileStopBtn");
 
+  const revengeBadgeEl = document.getElementById("revengeBadge");
   const equationWrapEl = document.getElementById("equationWrap");
-  const problemTextEl = document.getElementById("problemText");
+  const problemLeftEl = document.getElementById("problemLeft");
+  const problemRightEl = document.getElementById("problemRight");
   const answerInput = document.getElementById("answerInput");
   const answerDisplayEl = document.getElementById("answerDisplay");
   const feedbackAreaEl = document.getElementById("feedbackArea");
@@ -446,6 +456,7 @@
   const slowEmptyEl = document.getElementById("slowEmpty");
   const mistakesListEl = document.getElementById("mistakesList");
   const mistakesEmptyEl = document.getElementById("mistakesEmpty");
+  const summaryHeatmapBtn = document.getElementById("summaryHeatmapBtn");
   const summaryMyScoresBtn = document.getElementById("summaryMyScoresBtn");
 
   const hiscoreListEl = document.getElementById("hiscoreList");
@@ -484,6 +495,27 @@
   const closeOthersBtn = document.getElementById("closeOthersBtn");
   const othersCloseFooterBtn = document.getElementById("othersCloseFooterBtn");
 
+  const openHeatmapBtn = document.getElementById("openHeatmapBtn");
+  const heatmapModal = document.getElementById("heatmapModal");
+  const heatmapSummaryEl = document.getElementById("heatmapSummary");
+  const heatmapGridEl = document.getElementById("heatmapGrid");
+  const heatmapDetailEl = document.getElementById("heatmapDetail");
+  const closeHeatmapBtn = document.getElementById("closeHeatmapBtn");
+  const resetHeatmapBtn = document.getElementById("resetHeatmapBtn");
+  const trainWeakestBtn = document.getElementById("trainWeakestBtn");
+
+  const customizeModal = document.getElementById("customizeModal");
+  const closeCustomizeBtn = document.getElementById("closeCustomizeBtn");
+  const opMulBtn = document.getElementById("opMulBtn");
+  const opMissingBtn = document.getElementById("opMissingBtn");
+  const opDivBtn = document.getElementById("opDivBtn");
+  const preset1to10 = document.getElementById("preset1to10");
+  const presetHard = document.getElementById("presetHard");
+  const presetWeakest = document.getElementById("presetWeakest");
+  const tablePickerGridEl = document.getElementById("tablePickerGrid");
+  const resetClassicBtn = document.getElementById("resetClassicBtn");
+  const startCustomBtn = document.getElementById("startCustomBtn");
+
   // ========= Views & Modals =========
   function setStageView(name) {
     viewIdle.classList.toggle("active", name === "idle");
@@ -495,7 +527,9 @@
     return (
       profileModal.classList.contains("open") ||
       myScoresModal.classList.contains("open") ||
-      othersModal.classList.contains("open")
+      othersModal.classList.contains("open") ||
+      heatmapModal.classList.contains("open") ||
+      customizeModal.classList.contains("open")
     );
   }
 
@@ -549,18 +583,88 @@
     return p;
   }
 
-  // ========= Difficulty & HUD =========
-  function setDifficulty(n) {
-    maxFactor = n;
-    for (const item of diffButtons) {
-      item.el.classList.toggle("active", item.n === n);
+  // ========= Mode Selection & Rules =========
+  function syncModeButtons() {
+    d5.classList.toggle("active", gameMode === "classic" && maxFactor === 5);
+    d10.classList.toggle("active", gameMode === "classic" && maxFactor === 10);
+    d12.classList.toggle("active", gameMode === "classic" && maxFactor === 12);
+    dDaily.classList.toggle("active", gameMode === "daily");
+
+    sd5.classList.toggle("active", gameMode === "classic" && maxFactor === 5);
+    sd10.classList.toggle("active", gameMode === "classic" && maxFactor === 10);
+    sd12.classList.toggle("active", gameMode === "classic" && maxFactor === 12);
+
+    const eff = effectiveMaxFactor();
+    const bonus = fmtBonus(timeBonusPerCorrect(eff));
+    const maxMult = multiplierFromStageIndex(maxStageForDifficulty(eff));
+
+    const badges = [
+      `<span class="pillBadge">60 sek</span>`,
+      `<span class="pillBadge">3 liv</span>`,
+      `<span class="pillBadge accent">+${bonus}s per riktig</span>`,
+    ];
+
+    if (gameMode === "daily") {
+      badges.push(`<span class="pillBadge">Samme oppgaver for alle</span>`);
+      if (dailyState?.date === getLocalDateKey() && dailyState?.bestPoints > 0) {
+        badges.push(`<span class="pillBadge good">I dag: ${dailyState.bestPoints}p</span>`);
+      }
+      if (dailyState?.streakDays > 0) {
+        badges.push(`<span class="pillBadge">${dailyState.streakDays}d streak</span>`);
+      }
+    } else if (gameMode === "weakest") {
+      badges.push(`<span class="pillBadge">Øvingsmodus • ikke rangert</span>`);
+      if (operation !== "mul") badges.push(`<span class="pillBadge">${opLabel(operation)}</span>`);
+    } else if (gameMode === "custom") {
+      const tblLabel =
+        selectedTables.length <= 4
+          ? selectedTables.join(", ")
+          : `${selectedTables.length} tabeller`;
+      badges.push(`<span class="pillBadge">${opLabel(operation)} • ${tblLabel}</span>`);
+      badges.push(`<span class="pillBadge">Ikke rangert</span>`);
+    } else {
+      badges.push(`<span class="pillBadge">Maks kombo x${maxMult}</span>`);
     }
-    ruleBonusEl.textContent = `+${fmtBonus(timeBonusPerCorrect())}s per riktig`;
-    const maxMult = multiplierFromStageIndex(maxStageForDifficulty());
-    ruleMaxComboEl.textContent = `Maks kombo x${maxMult}`;
+
+    ruleBadgesEl.innerHTML = badges.join("");
+
+    if (gameMode === "custom") {
+      openCustomizeBtn.textContent = `Øving: ${opLabel(operation)} (${selectedTables.length})…`;
+    } else if (gameMode === "weakest") {
+      openCustomizeBtn.textContent = `Øving: Mine svakeste…`;
+    } else {
+      openCustomizeBtn.textContent = "Tilpass øving…";
+    }
+
+    const summary = getMasterySummary(masteryMap, 12);
+    if (quickWeakBtn) {
+      if (summary.weak > 0) {
+        quickWeakBtn.style.display = "inline-flex";
+        quickWeakBtn.textContent = `Øv på svakeste (${summary.weak})`;
+      } else {
+        quickWeakBtn.style.display = "none";
+      }
+    }
+
     updateComboMeter();
   }
 
+  function setClassicDifficulty(n) {
+    gameMode = "classic";
+    operation = "mul";
+    maxFactor = n;
+    syncModeButtons();
+  }
+
+  function setDailyMode() {
+    gameMode = "daily";
+    operation = "mul";
+    maxFactor = 10;
+    currentDateKey = getLocalDateKey();
+    syncModeButtons();
+  }
+
+  // ========= HUD =========
   function updateHearts() {
     const nodes = heartsEl.querySelectorAll(".heartSvg");
     nodes.forEach((n, idx) => {
@@ -570,8 +674,9 @@
   }
 
   function updateComboMeter() {
-    const cap = maxStageForDifficulty();
-    const stageIndex = stageIndexFromStreak(streak);
+    const eff = effectiveMaxFactor();
+    const cap = maxStageForDifficulty(eff);
+    const stageIndex = stageIndexFromStreak(streak, eff);
     const mult = multiplierFromStageIndex(stageIndex);
     comboLabelEl.textContent = `x${mult}`;
 
@@ -589,12 +694,29 @@
       comboNoteEl.textContent = streak >= 20 ? "MAX" : "→ 20";
     } else {
       comboFillEl.className = `comboFill ${classForStage(stageIndex)}`;
-      const next = nextThreshold(streak);
+      const next = nextThreshold(streak, eff);
       const capped = (cap === 1 && streak >= 5) || (cap === 2 && streak >= 10);
       comboNoteEl.textContent = capped ? "MAX" : `→ ${next}`;
     }
 
     comboFillEl.style.transform = `scaleX(${ratio})`;
+  }
+
+  function updateGhostDelta() {
+    if (!running || !activeGhostCurve || activeGhostCurve.length === 0) {
+      ghostDeltaEl.className = "ghostDelta";
+      ghostDeltaEl.textContent = "";
+      return;
+    }
+    const elapsed = roundStartPerf ? Math.max(0, (performance.now() - roundStartPerf) / 1000) : 0;
+    const ghostPts = interpolateGhostScore(activeGhostCurve, elapsed);
+    if (ghostPts === null) {
+      ghostDeltaEl.className = "ghostDelta";
+      return;
+    }
+    const delta = points - ghostPts;
+    ghostDeltaEl.textContent = delta >= 0 ? `+${delta}` : String(delta);
+    ghostDeltaEl.className = `ghostDelta show ${delta >= 0 ? "ahead" : "behind"}`;
   }
 
   function updateUI() {
@@ -603,12 +725,16 @@
     streakEl.textContent = String(streak);
 
     const urgent = running && time <= 10;
+    const overtime = running && time > INITIAL_TIME;
     timeWrapEl.classList.toggle("urgent", urgent);
+    timeWrapEl.classList.toggle("overtime", overtime);
     timeBarEl.classList.toggle("urgent", urgent);
+    timeBarEl.classList.toggle("overtime", overtime);
 
     const ratio = Math.max(0, Math.min(1, time / INITIAL_TIME));
     timeBarEl.style.transform = `scaleX(${ratio})`;
 
+    updateGhostDelta();
     updateHearts();
     updateComboMeter();
   }
@@ -638,6 +764,23 @@
     feedbackAreaEl.innerHTML = "";
   }
 
+  function flashAnswerGood() {
+    if (flashGoodTimerId) {
+      clearTimeout(flashGoodTimerId);
+      flashGoodTimerId = null;
+    }
+    answerInput.classList.remove("flash-good");
+    answerDisplayEl.classList.remove("flash-good");
+    void answerInput.offsetWidth;
+    answerInput.classList.add("flash-good");
+    answerDisplayEl.classList.add("flash-good");
+    flashGoodTimerId = setTimeout(() => {
+      answerInput.classList.remove("flash-good");
+      answerDisplayEl.classList.remove("flash-good");
+      flashGoodTimerId = null;
+    }, 220);
+  }
+
   function showCorrectFeedback(gained, base, mult, bonus) {
     const bonusTxt = `+${fmtBonus(bonus)}s`;
     const multTxt = mult > 1 ? ` (${base}×${mult})` : "";
@@ -647,7 +790,6 @@
     pill.textContent = `Riktig! +${gained}${multTxt} • ${bonusTxt}`;
     feedbackAreaEl.appendChild(pill);
 
-    // Floating pop badge above equation
     const pop = document.createElement("div");
     pop.className = "popBadge";
     pop.textContent = `+${gained}  ${bonusTxt}`;
@@ -662,7 +804,7 @@
     const big = document.createElement("strong");
     big.textContent = `Riktig svar: ${correctAnswer}`;
     const sub = document.createElement("span");
-    sub.textContent = "−1 liv • streaken nullstilles";
+    sub.textContent = gameMode === "daily" ? "−1 liv • streaken nullstilles" : "−1 liv • kommer tilbake som revanche";
     card.appendChild(big);
     card.appendChild(sub);
     feedbackAreaEl.appendChild(card);
@@ -715,8 +857,8 @@
     meta.appendChild(sub);
 
     const badge = document.createElement("span");
-    badge.className = "pillBadge";
-    badge.textContent = `1–${entry.maxFactor}`;
+    badge.className = `pillBadge${entry.modeTag ? " accent" : ""}`;
+    badge.textContent = entry.modeTag || `1–${entry.maxFactor}`;
 
     row.appendChild(rank);
     row.appendChild(meta);
@@ -843,10 +985,123 @@
     }
   }
 
+  // ========= 12x12 Heatmap Modal =========
+  function renderHeatmap() {
+    const summary = getMasterySummary(masteryMap, 12);
+    heatmapSummaryEl.textContent = `${summary.mastered}/${summary.total} mestret • ${summary.weak} å øve på`;
+    heatmapGridEl.innerHTML = "";
+
+    const corner = document.createElement("div");
+    corner.className = "hmAxis";
+    corner.textContent = "×";
+    heatmapGridEl.appendChild(corner);
+
+    for (let col = 1; col <= 12; col++) {
+      const lbl = document.createElement("div");
+      lbl.className = "hmAxis";
+      lbl.textContent = String(col);
+      heatmapGridEl.appendChild(lbl);
+    }
+
+    for (let row = 1; row <= 12; row++) {
+      const rowLbl = document.createElement("div");
+      rowLbl.className = "hmAxis";
+      rowLbl.textContent = String(row);
+      heatmapGridEl.appendChild(rowLbl);
+
+      for (let col = 1; col <= 12; col++) {
+        const key = canonicalFactKey(row, col);
+        const stat = masteryMap?.[key];
+        const status = classifyMastery(stat);
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.className = `hmCell hm-${status}`;
+        if (selectedHeatmapCell === `${row}x${col}`) cell.classList.add("hm-selected");
+        cell.setAttribute("aria-label", `${row} ganger ${col} = ${row * col}`);
+        cell.title = `${row} × ${col} = ${row * col}`;
+        cell.addEventListener("click", () => {
+          selectedHeatmapCell = `${row}x${col}`;
+          Array.from(heatmapGridEl.querySelectorAll(".hm-selected")).forEach((n) =>
+            n.classList.remove("hm-selected")
+          );
+          cell.classList.add("hm-selected");
+          if (!stat || !stat.seen) {
+            heatmapDetailEl.textContent = `${row} × ${col} = ${row * col} — ikke øvd ennå.`;
+          } else {
+            const acc = Math.round((stat.correct / stat.seen) * 100);
+            const avgTxt =
+              stat.ewmaSec !== null && Number.isFinite(stat.ewmaSec)
+                ? `snitt ${fmtSec(stat.ewmaSec)}s`
+                : "ingen riktige ennå";
+            heatmapDetailEl.textContent = `${row} × ${col} = ${row * col} • ${stat.correct}/${stat.seen} riktig (${acc}%) • ${avgTxt}`;
+          }
+        });
+        heatmapGridEl.appendChild(cell);
+      }
+    }
+  }
+
+  function openHeatmapModal() {
+    if (running) return;
+    selectedHeatmapCell = null;
+    heatmapDetailEl.textContent = "Trykk på en rute for detaljer.";
+    renderHeatmap();
+    heatmapModal.classList.add("open");
+  }
+
+  function closeHeatmapModal() {
+    heatmapModal.classList.remove("open");
+  }
+
+  // ========= Customize Practice Modal =========
+  function syncCustomizeUI() {
+    opMulBtn.classList.toggle("active", draftOp === "mul");
+    opMissingBtn.classList.toggle("active", draftOp === "missing");
+    opDivBtn.classList.toggle("active", draftOp === "div");
+
+    Array.from(tablePickerGridEl.querySelectorAll(".tableToggle")).forEach((btn) => {
+      const n = Number(btn.dataset.table);
+      btn.classList.toggle("active", draftTables.has(n));
+    });
+    startCustomBtn.disabled = draftTables.size === 0;
+  }
+
+  function buildTablePicker() {
+    tablePickerGridEl.innerHTML = "";
+    for (let n = 1; n <= 12; n++) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tableToggle";
+      btn.dataset.table = String(n);
+      btn.textContent = String(n);
+      btn.addEventListener("click", () => {
+        if (draftTables.has(n)) draftTables.delete(n);
+        else draftTables.add(n);
+        syncCustomizeUI();
+      });
+      tablePickerGridEl.appendChild(btn);
+    }
+  }
+
+  function openCustomizeModal() {
+    if (running) return;
+    draftOp = gameMode === "custom" || gameMode === "weakest" ? operation : "mul";
+    draftTables = new Set(
+      gameMode === "custom" ? selectedTables : Array.from({ length: maxFactor }, (_, i) => i + 1)
+    );
+    syncCustomizeUI();
+    customizeModal.classList.add("open");
+  }
+
+  function closeCustomizeModal() {
+    customizeModal.classList.remove("open");
+  }
+
   // ========= Summary Rendering =========
   function showSummary(data, opts = {}) {
     const isHistorical = Boolean(opts.isHistorical);
     const isNewPb = Boolean(opts.isNewPb);
+    const modePill = opts.modePill || data.modeTag || "";
 
     const elapsedSec = Number(data.elapsedSec) || 0;
     const attemptsLocal = Number(data.attempts) || 0;
@@ -866,7 +1121,9 @@
         ? `${data.name}${data.className ? ` (${data.className})` : ""}`
         : "Tidligere runde"
       : "Ferdig";
-    summaryReasonEl.textContent = String(data.reasonText || (isHistorical ? fmtDate(data.ts) : ""));
+    summaryReasonEl.textContent = modePill
+      ? `${modePill} • ${String(data.reasonText || (isHistorical ? fmtDate(data.ts) : ""))}`
+      : String(data.reasonText || (isHistorical ? fmtDate(data.ts) : ""));
     pbBadgeEl.style.display = isNewPb ? "inline-flex" : "none";
     finishPointsEl.textContent = String(pointsLocal);
 
@@ -893,7 +1150,6 @@
       </div>
     `;
 
-    // Slowest 3
     slowListEl.innerHTML = "";
     const slow = Array.isArray(data.slowestCorrect) ? data.slowestCorrect : [];
     if (slow.length === 0) {
@@ -903,7 +1159,7 @@
       slow.forEach((s) => {
         const li = document.createElement("li");
         const eq = document.createElement("span");
-        eq.textContent = `${s.a} × ${s.b} = ${s.correctAnswer}`;
+        eq.textContent = s.expr || `${s.a} × ${s.b} = ${s.correctAnswer}`;
         const tm = document.createElement("span");
         tm.className = "rightMeta";
         tm.textContent = `${fmtSec(s.sec)}s`;
@@ -913,7 +1169,6 @@
       });
     }
 
-    // Mistakes
     mistakesListEl.innerHTML = "";
     const list = Array.isArray(data.mistakes) ? data.mistakes : [];
     if (list.length === 0) {
@@ -923,7 +1178,7 @@
       list.forEach((m) => {
         const li = document.createElement("li");
         const eq = document.createElement("span");
-        eq.textContent = `${m.a} × ${m.b} = ${m.correctAnswer}`;
+        eq.textContent = m.expr || `${m.a} × ${m.b} = ${m.correctAnswer}`;
         const yours = document.createElement("span");
         yours.className = "rightMeta";
         yours.textContent = `Du svarte ${m.userAnswer}`;
@@ -934,7 +1189,7 @@
     }
 
     if (isHistorical) {
-      setDifficulty(maxFactorLocal);
+      setClassicDifficulty(maxFactorLocal);
     }
     setStageView("summary");
     updateUI();
@@ -955,14 +1210,25 @@
     }
   }
 
-  function rand1toMax() {
-    return Math.floor(Math.random() * maxFactor) + 1;
+  function renderCurrentQuestion() {
+    const q = currentQuestion;
+    if (!q) return;
+    problemLeftEl.textContent = q.leftText;
+    if (q.rightText) {
+      problemRightEl.textContent = q.rightText;
+      problemRightEl.style.display = "inline";
+      equationWrapEl.classList.add("is-missing");
+    } else {
+      problemRightEl.textContent = "";
+      problemRightEl.style.display = "none";
+      equationWrapEl.classList.remove("is-missing");
+    }
+    revengeBadgeEl.classList.toggle("show", Boolean(q.isRevenge));
   }
 
   function newProblem() {
-    a = rand1toMax();
-    b = rand1toMax();
-    problemTextEl.textContent = `${a} × ${b} =`;
+    currentQuestion = activeDeck.next();
+    renderCurrentQuestion();
     currentProblemStartPerf = performance.now();
 
     answerStr = "";
@@ -1002,6 +1268,23 @@
     clearPauseTimer();
     stopClock();
 
+    currentDateKey = getLocalDateKey();
+    const eff = effectiveMaxFactor();
+    const seed = gameMode === "daily" ? dailySeedString(currentDateKey) : null;
+
+    activeDeck = createQuestionDeck({
+      mode: gameMode,
+      maxFactor: eff,
+      selectedTables,
+      op: gameMode === "classic" || gameMode === "daily" ? "mul" : operation,
+      mastery: masteryMap,
+      seed,
+    });
+
+    const rk = rankedKey();
+    activeGhostCurve = rk && Array.isArray(pbCurves?.[rk]) ? pbCurves[rk] : null;
+    currentCurve = [];
+
     running = true;
     time = INITIAL_TIME;
     points = 0;
@@ -1018,6 +1301,7 @@
 
     document.body.classList.add("is-playing");
     clearFeedback();
+    revengeBadgeEl.classList.remove("show");
     setStageView("play");
     setInputLocked(false);
     newProblem();
@@ -1032,7 +1316,7 @@
     clearPauseTimer();
     setInputLocked(true);
     releaseWakeLock();
-
+    revengeBadgeEl.classList.remove("show");
     document.body.classList.remove("is-playing");
 
     roundEndPerf = performance.now();
@@ -1042,13 +1326,53 @@
     if (reason === "lives") reasonText = "Mistet alle liv";
     if (reason === "stop") reasonText = "Stoppet";
 
+    const eff = effectiveMaxFactor();
     const accuracy = attempts === 0 ? 0 : Math.round((correct / attempts) * 100);
     const slowestCorrect = computeSlowestCorrectTop3(correctTimes);
 
-    const prevBest = myScoresCache.length
-      ? Math.max(...myScoresCache.map((e) => Number(e.points) || 0))
-      : -1;
-    const isNewPb = attempts > 0 && points > 0 && points > prevBest;
+    const rk = rankedKey();
+    let isNewPb = false;
+    let modeTag = "";
+    let modePill = "";
+
+    if (gameMode === "daily") {
+      modeTag = "Dagens";
+      modePill = `Dagens ${fmtDayShort(currentDateKey)}`;
+    } else if (gameMode === "weakest") {
+      modePill = `Øving • Mine svakeste`;
+    } else if (gameMode === "custom") {
+      modePill = `Øving • ${opLabel(operation)}`;
+    }
+
+    if (rk && attempts > 0 && points > 0) {
+      const priorCurve = pbCurves?.[rk];
+      const priorCurveBest =
+        Array.isArray(priorCurve) && priorCurve.length
+          ? Number(priorCurve[priorCurve.length - 1][1]) || 0
+          : -1;
+      const priorModeBest =
+        gameMode === "classic"
+          ? Math.max(
+              priorCurveBest,
+              ...myScoresCache
+                .filter((e) => !e.modeTag && Number(e.maxFactor) === maxFactor)
+                .map((e) => Number(e.points) || 0)
+            )
+          : dailyState?.date === currentDateKey
+          ? Math.max(priorCurveBest, Number(dailyState.bestPoints) || 0)
+          : priorCurveBest;
+
+      if (points > priorModeBest) {
+        isNewPb = true;
+        if (currentCurve.length > 0) {
+          pbCurves = { ...pbCurves, [rk]: currentCurve };
+          saveJson(LS_PB_CURVES_KEY, pbCurves);
+        }
+      }
+      if (gameMode === "daily") {
+        updateDailyState(currentDateKey, points);
+      }
+    }
 
     const entry = normalizeEntry({
       ts: Date.now(),
@@ -1057,21 +1381,28 @@
       correct,
       accuracy,
       bestStreak,
-      maxFactor,
+      maxFactor: eff,
       elapsedSec,
       avgSec: attempts ? elapsedSec / attempts : 0,
       reasonText,
+      modeTag,
       mistakes,
       slowestCorrect,
     });
 
-    showSummary(entry, { isNewPb });
+    // Save mastery heatmap immediately (even after stop)
+    saveJson(LS_MASTERY_KEY, masteryMap);
+    syncModeButtons();
+    showSummary(entry, { isNewPb, modePill });
 
     if (attempts > 0) {
       if (!CLASS_MODE) {
-        myScoresCache = saveLocalScore(entry);
-        renderMyScores(myScoresCache);
-      } else {
+        if (gameMode === "classic" || gameMode === "daily") {
+          myScoresCache = saveLocalScore(entry);
+          renderMyScores(myScoresCache);
+        }
+      } else if (gameMode === "classic") {
+        // Fairness: ONLY classic multiplication submits to D1 class leaderboards
         (async () => {
           try {
             const profile = getStoredProfile() || (await ensureProfileReady());
@@ -1091,7 +1422,7 @@
   }
 
   function submitAnswer() {
-    if (!running || inputLocked) return;
+    if (!running || inputLocked || !currentQuestion) return;
 
     const raw = isTouchMode() ? answerStr.trim() : answerInput.value.trim();
     if (raw === "") return;
@@ -1099,27 +1430,34 @@
     const userAnswer = Number(raw);
     if (!Number.isFinite(userAnswer)) return;
 
-    const correctAnswer = a * b;
+    const q = currentQuestion;
+    const correctAnswer = q.answer;
+    const now = performance.now();
+    const spent = currentProblemStartPerf ? Math.max(0, (now - currentProblemStartPerf) / 1000) : 0;
+
     attempts += 1;
 
     if (userAnswer === correctAnswer) {
       correct += 1;
-      const now = performance.now();
-      const spent = currentProblemStartPerf
-        ? Math.max(0, (now - currentProblemStartPerf) / 1000)
-        : 0;
-      correctTimes.push({ a, b, correctAnswer, sec: spent });
+      masteryMap = updateMastery(masteryMap, { a: q.a, b: q.b, correct: true, sec: spent });
+      saveJson(LS_MASTERY_KEY, masteryMap);
 
-      const bonus = timeBonusPerCorrect();
+      correctTimes.push({ a: q.a, b: q.b, correctAnswer, sec: spent, expr: q.expr });
+
+      const eff = effectiveMaxFactor();
+      const bonus = timeBonusPerCorrect(eff);
       time += bonus;
       streak += 1;
       if (streak > bestStreak) bestStreak = streak;
 
-      const stageIndex = stageIndexFromStreak(streak);
+      const stageIndex = stageIndexFromStreak(streak, eff);
       const mult = multiplierFromStageIndex(stageIndex);
-      const base = basePointsForProblem(a, b);
+      const base = basePointsForProblem(q.a, q.b);
       const gained = base * mult;
       points += gained;
+
+      const elapsedNow = roundStartPerf ? Math.max(0, (now - roundStartPerf) / 1000) : 0;
+      currentCurve.push([Number(elapsedNow.toFixed(1)), points]);
 
       showCorrectFeedback(gained, base, mult, bonus);
       flashAnswerGood();
@@ -1129,7 +1467,12 @@
       return;
     }
 
-    mistakes.push({ a, b, userAnswer, correctAnswer });
+    masteryMap = updateMastery(masteryMap, { a: q.a, b: q.b, correct: false, sec: spent });
+    saveJson(LS_MASTERY_KEY, masteryMap);
+
+    mistakes.push({ a: q.a, b: q.b, userAnswer, correctAnswer, expr: q.expr });
+    if (activeDeck) activeDeck.scheduleRevenge(q);
+
     lives -= 1;
     streak = 0;
     showWrongFeedback(correctAnswer);
@@ -1154,7 +1497,7 @@
     }, WRONG_PAUSE_MS);
   }
 
-  // ========= Touch Keypad Helpers =========
+  // ========= Instant Touch Keypad Helpers =========
   function addDigit(d) {
     if (!running || inputLocked) return;
     if (answerStr.length >= 4) return;
@@ -1239,11 +1582,30 @@
   }
 
   // ========= Events =========
-  for (const item of diffButtons) {
-    item.el.addEventListener("click", () => {
-      if (!running) setDifficulty(item.n);
+  [
+    { el: d5, n: 5 },
+    { el: d10, n: 10 },
+    { el: d12, n: 12 },
+    { el: sd5, n: 5 },
+    { el: sd10, n: 10 },
+    { el: sd12, n: 12 },
+  ].forEach(({ el, n }) => {
+    el.addEventListener("click", () => {
+      if (!running) setClassicDifficulty(n);
     });
-  }
+  });
+
+  dDaily.addEventListener("click", () => {
+    if (!running) setDailyMode();
+  });
+
+  quickWeakBtn.addEventListener("click", () => {
+    if (running) return;
+    gameMode = "weakest";
+    operation = "mul";
+    syncModeButtons();
+    startGame();
+  });
 
   startBtn.addEventListener("click", startGame);
   playAgainBtn.addEventListener("click", startGame);
@@ -1266,14 +1628,6 @@
     submitAnswer();
   });
 
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      releaseWakeLock();
-    } else if (running) {
-      acquireWakeLock();
-    }
-  });
-
   answerInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.code === "Space") {
       e.preventDefault();
@@ -1284,16 +1638,18 @@
     answerInput.value = answerInput.value.replace(/[^\d]/g, "").slice(0, 4);
   });
 
-  // Global keyboard shortcuts
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) releaseWakeLock();
+    else if (running) acquireWakeLock();
+  });
+
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (othersModal.classList.contains("open")) {
-        closeOthersModal();
-      } else if (myScoresModal.classList.contains("open")) {
-        myScoresModal.classList.remove("open");
-      } else if (profileModal.classList.contains("open") && profileCanClose) {
-        closeProfileModal(null);
-      }
+      if (heatmapModal.classList.contains("open")) closeHeatmapModal();
+      else if (customizeModal.classList.contains("open")) closeCustomizeModal();
+      else if (othersModal.classList.contains("open")) closeOthersModal();
+      else if (myScoresModal.classList.contains("open")) myScoresModal.classList.remove("open");
+      else if (profileModal.classList.contains("open") && profileCanClose) closeProfileModal(null);
       return;
     }
 
@@ -1303,6 +1659,77 @@
       e.preventDefault();
       startGame();
     }
+  });
+
+  // Heatmap modal events
+  openHeatmapBtn.addEventListener("click", openHeatmapModal);
+  summaryHeatmapBtn.addEventListener("click", openHeatmapModal);
+  closeHeatmapBtn.addEventListener("click", closeHeatmapModal);
+  heatmapModal.addEventListener("click", (e) => {
+    if (e.target === heatmapModal) closeHeatmapModal();
+  });
+  resetHeatmapBtn.addEventListener("click", () => {
+    if (!confirm("Nullstille hele ferdighetskartet?")) return;
+    masteryMap = {};
+    saveJson(LS_MASTERY_KEY, masteryMap);
+    selectedHeatmapCell = null;
+    heatmapDetailEl.textContent = "Ferdighetskartet er nullstilt.";
+    renderHeatmap();
+    syncModeButtons();
+  });
+  trainWeakestBtn.addEventListener("click", () => {
+    closeHeatmapModal();
+    gameMode = "weakest";
+    operation = "mul";
+    syncModeButtons();
+    startGame();
+  });
+
+  // Customize modal events
+  openCustomizeBtn.addEventListener("click", openCustomizeModal);
+  closeCustomizeBtn.addEventListener("click", closeCustomizeModal);
+  customizeModal.addEventListener("click", (e) => {
+    if (e.target === customizeModal) closeCustomizeModal();
+  });
+  opMulBtn.addEventListener("click", () => {
+    draftOp = "mul";
+    syncCustomizeUI();
+  });
+  opMissingBtn.addEventListener("click", () => {
+    draftOp = "missing";
+    syncCustomizeUI();
+  });
+  opDivBtn.addEventListener("click", () => {
+    draftOp = "div";
+    syncCustomizeUI();
+  });
+  preset1to10.addEventListener("click", () => {
+    draftTables = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    syncCustomizeUI();
+  });
+  presetHard.addEventListener("click", () => {
+    draftTables = new Set([6, 7, 8, 9]);
+    syncCustomizeUI();
+  });
+  presetWeakest.addEventListener("click", () => {
+    closeCustomizeModal();
+    gameMode = "weakest";
+    operation = draftOp;
+    syncModeButtons();
+    startGame();
+  });
+  resetClassicBtn.addEventListener("click", () => {
+    closeCustomizeModal();
+    setClassicDifficulty(10);
+  });
+  startCustomBtn.addEventListener("click", () => {
+    if (draftTables.size === 0) return;
+    selectedTables = Array.from(draftTables).sort((x, y) => x - y);
+    operation = draftOp;
+    gameMode = "custom";
+    closeCustomizeModal();
+    syncModeButtons();
+    startGame();
   });
 
   // Player switcher
@@ -1396,8 +1823,9 @@
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
   document.getElementById("footerCopy").textContent = `© ${new Date().getFullYear()} Kristian Arntsen`;
+  buildTablePicker();
   syncTouchClass();
-  setDifficulty(10);
+  setClassicDifficulty(10);
   setStageView("idle");
   updateUI();
 
