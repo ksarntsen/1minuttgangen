@@ -356,7 +356,7 @@
       }
 
       var cls = ALL_CLASSES[idx++];
-      var url = "/.netlify/functions/get-top-scores?className=" + encodeURIComponent(cls) + "&limit=80";
+      var url = "/api/get-top-scores?className=" + encodeURIComponent(cls) + "&limit=80";
 
       requestJson(url, function(data){
         if (Object.prototype.toString.call(data) !== "[object Array]") data = [];
@@ -380,7 +380,7 @@
     statusGlobal.innerHTML = "Laster…";
     statusClass.innerHTML = "Laster…";
 
-    requestJson("/.netlify/functions/get-top-scores", function(data){
+    requestJson("/api/get-top-scores", function(data){
       if (Object.prototype.toString.call(data) !== "[object Array]") data = [];
       renderGlobal(data);
 

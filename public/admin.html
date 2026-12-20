@@ -206,7 +206,7 @@
       </div>
 
       <div class="small">
-        Sletting krever korrekt token. Liste og sletting går via <span class="mono">/.netlify/functions/admin-api</span>.
+        Sletting krever korrekt token. Liste og sletting går via <span class="mono">/api/admin-api</span>.
       </div>
 
       <div id="status" class="status"></div>
@@ -303,7 +303,7 @@
     if (name) q.set("name", name);
     q.set("limit", limit);
 
-    const res = await fetch("/.netlify/functions/admin-api?" + q.toString(), {
+    const res = await fetch("/api/admin-api?" + q.toString(), {
       method: "GET",
       headers: { "x-admin-token": (tokenEl.value || "").trim() }
     });
@@ -316,7 +316,7 @@
   }
 
   async function apiAction(payload){
-    const res = await fetch("/.netlify/functions/admin-api", {
+    const res = await fetch("/api/admin-api", {
       method: "POST",
       headers: headers(),
       body: JSON.stringify(payload)

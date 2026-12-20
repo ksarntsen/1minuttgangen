@@ -1,0 +1,30 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/configuration/schema.json",
+  "name": "mult-game",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "multiply.appsbyksa.com",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/.netlify/functions/*"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mult-game-scores",
+      "database_id": "5039942d-17dd-42d1-82e9-a1d1c5ee4c29",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

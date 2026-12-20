@@ -1103,7 +1103,7 @@
     return copy.slice(0, 3);
   }
 
-  // ========= Highscores (Netlify DB) =========
+  // ========= Highscores (Cloudflare D1) =========
   const LS_PROFILE_KEY = "multTrainerProfileV1";
   const MAX_SCORES = 10;
 
@@ -1244,7 +1244,7 @@
       className: profile.className
     };
 
-    const res = await fetch("/.netlify/functions/submit-score", {
+    const res = await fetch("/api/submit-score", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
@@ -1259,7 +1259,7 @@
   }
 
   async function apiGetMyScores(playerId){
-    const url = `/.netlify/functions/get-my-scores?playerId=${encodeURIComponent(playerId)}`;
+    const url = `/api/get-my-scores?playerId=${encodeURIComponent(playerId)}`;
     const res = await fetch(url, { headers: { "Accept": "application/json" } });
     if (!res.ok){
       const txt = await res.text().catch(() => "");
@@ -1270,7 +1270,7 @@
   }
 
   async function apiGetClassTopScores(className){
-    const url = `/.netlify/functions/get-top-scores?className=${encodeURIComponent(String(className || ""))}`;
+    const url = `/api/get-top-scores?className=${encodeURIComponent(String(className || ""))}`;
     const res = await fetch(url, { headers: { "Accept": "application/json" } });
     if (!res.ok){
       const txt = await res.text().catch(() => "");
@@ -1281,7 +1281,7 @@
   }
 
   async function apiGetGlobalTopScores(){
-    const url = `/.netlify/functions/get-top-scores`;
+    const url = `/api/get-top-scores`;
     const res = await fetch(url, { headers: { "Accept": "application/json" } });
     if (!res.ok){
       const txt = await res.text().catch(() => "");
