@@ -16,7 +16,13 @@
     "binding": "ASSETS",
     "run_worker_first": [
       "/api/*",
-      "/.netlify/functions/*"
+      "/.netlify/functions/*",
+      "/index_mobile.html",
+      "/index_mobile",
+      "/klasse",
+      "/klasse/",
+      "/skole",
+      "/skole/"
     ]
   },
   "d1_databases": [

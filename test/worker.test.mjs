@@ -314,3 +314,104 @@ test("routes unknown API paths to 404 and static paths to ASSETS", async () => {
   assert.equal(await assetRes.text(), "ASSET:/highscores.html");
   assert.deepEqual(env._assetsCalls, ["/highscores.html"]);
 });
+
+test("redirects legacy and alias routes and serves /klasse from /index.html", async () => {
+  const env = createEnv();
+
+  for (const [from, expected] of [
+    ["/index_mobile.html", "/"],
+    ["/index_mobile", "/"],
+    ["/skole", "/klasse"],
+    ["/skole/", "/klasse"],
+  ]) {
+    const res = await worker.fetch(req(from), env);
+    assert.equal(res.status, 302, `${from} should return 302`);
+    assert.equal(res.headers.get("Location"), expected);
+  }
+
+  for (const path of ["/klasse", "/klasse/"]) {
+    const res = await worker.fetch(req(path), env);
+    assert.equal(res.status, 200);
+    assert.equal(await res.text(), "ASSET:/");
+  }
+  assert.deepEqual(env._assetsCalls, ["/", "/"]);
+});
+
+test("leaderboard returns empty baseline, deduplicates global, and computes class averages", async () => {
+  const env = createEnv();
+
+  // Empty DB baseline
+  const emptyRes = await worker.fetch(req("/api/leaderboard"), env);
+  assert.equal(emptyRes.status, 200);
+  const emptyData = await emptyRes.json();
+  assert.deepEqual(emptyData.global, []);
+  assert.deepEqual(emptyData.classes, []);
+  assert.equal(emptyData.minPlayersPerClass, 8);
+  assert.equal(typeof emptyData.updatedAt, "number");
+
+  // Seed class 8A with 9 unique players (top 8 average used) + duplicate lower score for one player
+  for (let i = 1; i <= 9; i++) {
+    await submit(env, {
+      playerId: `8a-${i}`,
+      name: `Elev${i}`,
+      className: "8A",
+      points: i * 10, // 10..90 -> top 8 are 20..90, avg = 55.0
+      accuracy: 90,
+      bestStreak: 4,
+    });
+  }
+  await submit(env, {
+    playerId: "8a-9-dup",
+    name: "elev9",
+    className: "8a",
+    points: 5, // lower duplicate should be ignored
+    accuracy: 50,
+    bestStreak: 1,
+  });
+
+  // Seed class 9B with 8 unique players (points 100 each -> avg 100.0)
+  for (let i = 1; i <= 8; i++) {
+    await submit(env, {
+      playerId: `9b-${i}`,
+      name: `Student${i}`,
+      className: "9B",
+      points: 100,
+      accuracy: 95,
+      bestStreak: 6,
+    });
+  }
+
+  // Seed class 10C with only 3 players (below minPlayers=8 -> excluded)
+  for (let i = 1; i <= 3; i++) {
+    await submit(env, {
+      playerId: `10c-${i}`,
+      name: `Small${i}`,
+      className: "10C",
+      points: 500,
+      accuracy: 100,
+      bestStreak: 10,
+    });
+  }
+
+  // Seed "Ukjent" with 8 players -> excluded from class averages
+  for (let i = 1; i <= 8; i++) {
+    await submit(env, {
+      playerId: `unk-${i}`,
+      name: `Anon${i}`,
+      className: "Ukjent",
+      points: 300,
+      accuracy: 90,
+      bestStreak: 5,
+    });
+  }
+
+  const res = await worker.fetch(req("/api/leaderboard"), env);
+  assert.equal(res.status, 200);
+  const data = await res.json();
+
+  assert.equal(data.global.length, 5);
+  assert.equal(data.global[0].points, 500);
+  assert.equal(data.classes.length, 2);
+  assert.deepEqual(data.classes[0], { className: "9B", avg: 100, playerCount: 8 });
+  assert.deepEqual(data.classes[1], { className: "8A", avg: 55, playerCount: 9 });
+});

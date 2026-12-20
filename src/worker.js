@@ -331,6 +331,128 @@ async function handleGetTopScores(request, env, url) {
   return jsonResponse((results || []).map(mapScoreRow));
 }
 
+async function handleLeaderboard(request, env, url) {
+  if (request.method !== "GET") return methodNotAllowed();
+
+  const globalLimit = clampInt(url.searchParams.get("globalLimit") ?? 5, 1, 50);
+  const classLimit = clampInt(url.searchParams.get("classLimit") ?? 5, 1, 20);
+  const minPlayers = clampInt(url.searchParams.get("minPlayers") ?? 8, 1, 50);
+
+  const globalStmt = env.DB.prepare(
+    `
+      WITH ranked AS (
+        SELECT
+          player_id,
+          name,
+          class_name,
+          points,
+          attempts,
+          correct,
+          accuracy,
+          best_streak,
+          max_factor,
+          elapsed_sec,
+          avg_sec,
+          reason_text,
+          mistakes,
+          slowest_correct,
+          created_ms AS ts,
+          id,
+          ROW_NUMBER() OVER (
+            PARTITION BY LOWER(name), class_name
+            ORDER BY points DESC, accuracy DESC, best_streak DESC, created_ms DESC, id DESC
+          ) AS rn
+        FROM scores
+        WHERE class_name IS NOT NULL
+      )
+      SELECT
+        player_id,
+        name,
+        class_name,
+        points,
+        attempts,
+        correct,
+        accuracy,
+        best_streak,
+        max_factor,
+        elapsed_sec,
+        avg_sec,
+        reason_text,
+        mistakes,
+        slowest_correct,
+        ts
+      FROM ranked
+      WHERE rn = 1
+      ORDER BY points DESC, accuracy DESC, best_streak DESC, ts DESC, id DESC
+      LIMIT ?
+    `
+  ).bind(globalLimit);
+
+  const classesStmt = env.DB.prepare(
+    `
+      WITH player_best AS (
+        SELECT
+          UPPER(TRIM(class_name)) AS class_name,
+          LOWER(TRIM(name)) AS name_key,
+          points,
+          accuracy,
+          best_streak,
+          created_ms AS ts,
+          id,
+          ROW_NUMBER() OVER (
+            PARTITION BY UPPER(TRIM(class_name)), LOWER(TRIM(name))
+            ORDER BY points DESC, accuracy DESC, best_streak DESC, created_ms DESC, id DESC
+          ) AS prn
+        FROM scores
+        WHERE TRIM(COALESCE(class_name, '')) != ''
+          AND LOWER(TRIM(COALESCE(class_name, ''))) != 'ukjent'
+          AND TRIM(COALESCE(name, '')) != ''
+      ),
+      class_ranked AS (
+        SELECT
+          class_name,
+          points,
+          ROW_NUMBER() OVER (
+            PARTITION BY class_name
+            ORDER BY points DESC, accuracy DESC, best_streak DESC, ts DESC, id DESC
+          ) AS rn,
+          COUNT(*) OVER (PARTITION BY class_name) AS player_count
+        FROM player_best
+        WHERE prn = 1
+      )
+      SELECT
+        class_name,
+        AVG(points) AS avg_points,
+        MAX(player_count) AS player_count
+      FROM class_ranked
+      WHERE rn <= ?
+      GROUP BY class_name
+      HAVING COUNT(*) >= ?
+      ORDER BY avg_points DESC, player_count DESC, class_name ASC
+      LIMIT ?
+    `
+  ).bind(minPlayers, minPlayers, classLimit);
+
+  const [globalRes, classesRes] = await Promise.all([
+    globalStmt.all(),
+    classesStmt.all(),
+  ]);
+
+  const global = (globalRes.results || []).map(mapScoreRow);
+  const classes = (classesRes.results || []).map((r) => ({
+    className: r.class_name,
+    avg: Math.round((Number(r.avg_points) || 0) * 10) / 10,
+    playerCount: Number(r.player_count) || 0,
+  }));
+
+  return jsonResponse({
+    global,
+    classes,
+    minPlayersPerClass: minPlayers,
+    updatedAt: Date.now(),
+  });
+}
+
 async function handleAdminApi(request, env, url) {
   if (request.method !== "GET" && request.method !== "POST") {
     return methodNotAllowed();
@@ -476,6 +598,41 @@ function getApiRoute(pathname) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (
+      (request.method === "GET" || request.method === "HEAD") &&
+      (url.pathname === "/index_mobile.html" || url.pathname === "/index_mobile")
+    ) {
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: "/",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    if (
+      (request.method === "GET" || request.method === "HEAD") &&
+      (url.pathname === "/skole" || url.pathname === "/skole/")
+    ) {
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: "/klasse",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    if (
+      (request.method === "GET" || request.method === "HEAD") &&
+      (url.pathname === "/klasse" || url.pathname === "/klasse/")
+    ) {
+      const assetUrl = new URL("/", request.url);
+      return env.ASSETS.fetch(new Request(assetUrl.toString(), request));
+    }
+
     const route = getApiRoute(url.pathname);
 
     if (route !== null) {
@@ -487,6 +644,8 @@ export default {
             return await handleGetMyScores(request, env, url);
           case "get-top-scores":
             return await handleGetTopScores(request, env, url);
+          case "leaderboard":
+            return await handleLeaderboard(request, env, url);
           case "admin-api":
             return await handleAdminApi(request, env, url);
           default:

@@ -1,468 +1,612 @@
-```html
 <!doctype html>
 <html lang="no">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Admin – Highscore DB</title>
+  <meta name="theme-color" content="#f7f6f2" />
+  <title>Admin — Highscore DB</title>
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
   <style>
-    :root{
-      --bg1:#ffb703;
-      --bg2:#fb8500;
-      --card:#fff7db;
-      --text:#2a1b00;
-      --muted:#6a4a00;
-      --border:rgba(42,27,0,.18);
-      --shadow:0 18px 50px rgba(60,30,0,.22);
-      --radius:18px;
-      --font: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
-      --danger:#d62828;
-      --ok:#1f8f3a;
+    .adminShell {
+      width: min(1240px, 100%);
+      margin: 0 auto;
+      padding: 12px 16px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
     }
 
-    *{ box-sizing:border-box; }
-    body{
-      margin:0;
-      min-height:100vh;
-      display:grid;
-      place-items:start center;
-      padding:28px 14px;
-      font-family:var(--font);
-      color:var(--text);
-      background: radial-gradient(circle at 20% 10%, var(--bg1), var(--bg2) 70%);
+    .authCard {
+      width: min(440px, 100%);
+      margin: 40px auto 0;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 28px;
+    }
+    .authCard h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .authCard p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 500;
     }
 
-    .wrap{
-      width:min(1100px, 100%);
-      display:grid;
-      gap:14px;
+    .statusBar {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      min-height: 20px;
+    }
+    .statusBar.good { color: var(--good); }
+    .statusBar.bad { color: var(--bad); }
+
+    .dashboardWrap {
+      display: none;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .dashboardWrap.active {
+      display: flex;
     }
 
-    .card{
-      background:var(--card);
-      border:1px solid var(--border);
-      border-radius:var(--radius);
-      box-shadow:var(--shadow);
-      padding:16px;
+    .chipsRow {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chipBtn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--ink-2);
+      border-radius: var(--radius-pill);
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .chipBtn:hover {
+      background: var(--surface-3);
+    }
+    .chipBtn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
     }
 
-    h1{ margin:0 0 10px 0; font-size:20px; }
-    .row{
-      display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;
+    .filterGrid {
+      display: grid;
+      grid-template-columns: 1.2fr 1.2fr 0.7fr 0.5fr auto;
+      gap: 10px;
+      align-items: end;
+      margin-top: 12px;
+    }
+    @media (max-width: 860px) {
+      .filterGrid {
+        grid-template-columns: 1fr 1fr;
+      }
     }
 
-    label{
-      display:grid;
-      gap:6px;
-      font-size:12px;
-      color:var(--muted);
-      min-width: 160px;
+    .tableToolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .toolbarLeft,
+    .toolbarRight {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
-    input{
-      padding:10px 12px;
-      border-radius:12px;
-      border:1px solid var(--border);
-      background:#fff;
-      font-size:14px;
-      outline:none;
+    .tableScroll {
+      overflow-x: auto;
+      border-radius: 12px;
+      border: 1px solid var(--border);
     }
 
-    button{
-      padding:10px 12px;
-      border-radius:12px;
-      border:1px solid var(--border);
-      background:#fff;
-      font-weight:700;
-      cursor:pointer;
-      box-shadow:0 8px 18px rgba(60,30,0,.14);
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 920px;
+      font-size: 13px;
     }
-    button.danger{
-      border-color: rgba(214,40,40,.35);
-      color: var(--danger);
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+      white-space: nowrap;
     }
-    button.ok{
-      border-color: rgba(31,143,58,.35);
-      color: var(--ok);
+    th {
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
     }
-
-    .small{
-      font-size:12px;
-      color:var(--muted);
-      margin-top:8px;
+    tbody tr:hover {
+      background: var(--surface-2);
     }
-
-    table{
-      width:100%;
-      border-collapse:collapse;
-      overflow:hidden;
-      border-radius:14px;
-      border:1px solid var(--border);
-      background:#fff;
-      table-layout: fixed; /* needed for ellipsis + reliable column widths */
-    }
-    th, td{
-      padding:10px 8px;
-      border-bottom:1px solid rgba(42,27,0,.12);
-      font-size:13px;
-      vertical-align:top;
-      overflow:hidden; /* prevent cell content from spilling */
-    }
-    th{
-      text-align:left;
-      background:rgba(255,183,3,.35);
-      font-size:12px;
-      color:var(--muted);
-    }
-    tr:last-child td{ border-bottom:none; }
-
-    .actions{
-      display:flex;
-      flex-direction:column;
-      gap:6px;
-      min-width:180px;
+    tbody tr:last-child td {
+      border-bottom: none;
     }
 
-    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; }
-    .muted{ color:var(--muted); }
-    .pill{
-      display:inline-block;
-      padding:2px 8px;
-      border-radius:999px;
-      border:1px solid var(--border);
-      background:#fff;
-      font-size:12px;
-      margin-right:6px;
+    .trunc {
+      display: inline-block;
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      vertical-align: middle;
     }
-
-    .status{
-      white-space:pre-wrap;
-      font-size:12px;
-      color:var(--muted);
-      margin-top:10px;
+    .pidTrunc {
+      max-width: 140px;
     }
-
-    /* column sizing */
-    col.col-id      { width: 72px; }
-    col.col-time    { width: 150px; }
-    col.col-name    { width: 220px; } /* wider */
-    col.col-class   { width: 54px; }  /* narrower (max 3 symbols) */
-    col.col-points  { width: 70px; }
-    col.col-acc     { width: 58px; }
-    col.col-streak  { width: 58px; }
-    col.col-max     { width: 58px; }
-    col.col-pid     { width: 220px; }
-    col.col-actions { width: 180px; }
-
-    /* ellipsis helpers */
-    .truncate{
-      display:block;
-      max-width:100%;
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
+    .rowActions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
-    td.classCell, th.classCell{
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
+    .tableEmpty {
+      padding: 28px 12px;
+      text-align: center;
+      color: var(--muted);
+      font-weight: 600;
     }
   </style>
 </head>
-
 <body>
-  <div class="wrap">
-    <div class="card">
-      <h1>Admin – DB-rydding</h1>
-
-      <div class="row">
-        <label>
-          Admin-token
-          <input id="token" type="password" placeholder="ADMIN_TOKEN" />
-        </label>
-
-        <label>
-          Klassefilter
-          <input id="className" type="text" placeholder="f.eks 10A" />
-        </label>
-
-        <label>
-          PlayerId-filter
-          <input id="playerId" type="text" placeholder="UUID" />
-        </label>
-
-        <label>
-          Navnefilter
-          <input id="name" type="text" placeholder="del av navn" />
-        </label>
-
-        <label>
-          Limit
-          <input id="limit" type="number" min="1" max="1000" value="200" />
-        </label>
-
-        <button class="ok" id="btnLoad">Hent scores</button>
-        <button class="danger" id="btnDeleteClass">Slett hele klassen</button>
-      </div>
-
-      <div class="small">
-        Sletting krever korrekt token. Liste og sletting går via <span class="mono">/api/admin-api</span>.
-      </div>
-
-      <div id="status" class="status"></div>
-    </div>
-
-    <div class="card">
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-        <div>
-          <span class="pill" id="countPill">0 treff</span>
-          <span class="pill muted">Nyeste først</span>
+  <div class="adminShell">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brandLogo" src="/logo.png" alt="Admin" />
+        <div class="brandText">
+          <h1 class="brandTitle">Admin — Highscore DB</h1>
+          <span class="brandSub">Administrasjon og rydding</span>
         </div>
-        <button class="danger" id="btnDeleteUser" disabled>Slett alle for valgt spiller</button>
       </div>
 
-      <div style="margin-top:10px; overflow:auto;">
-        <table>
-          <colgroup>
-            <col class="col-id" />
-            <col class="col-time" />
-            <col class="col-name" />
-            <col class="col-class" />
-            <col class="col-points" />
-            <col class="col-acc" />
-            <col class="col-streak" />
-            <col class="col-max" />
-            <col class="col-pid" />
-            <col class="col-actions" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Tid</th>
-              <th>Navn</th>
-              <th class="classCell">Klasse</th>
-              <th>Poeng</th>
-              <th>Acc</th>
-              <th>Streak</th>
-              <th>Max</th>
-              <th>PlayerId</th>
-              <th>Handling</th>
-            </tr>
-          </thead>
-          <tbody id="tbody"></tbody>
-        </table>
+      <div class="topbarActions">
+        <a class="btn ghost sm" href="/">Spill</a>
+        <a class="btn ghost sm" href="/klasse">Klasse</a>
+        <a class="btn ghost sm" href="/highscores.html">Toppliste</a>
+        <span id="authPill" class="pillBadge good" style="display:none;">Innlogget</span>
+        <button id="logoutBtn" class="btn secondary sm" type="button" style="display:none;">Logg ut</button>
+        <button id="themeToggle" class="iconBtn" type="button" aria-label="Bytt tema"></button>
       </div>
+    </header>
+
+    <!-- Login Card -->
+    <section id="authCard" class="card authCard">
+      <div>
+        <h2>Logg inn</h2>
+        <p>Skriv inn <span class="mono">ADMIN_TOKEN</span> for å se og rydde i highscore-databasen.</p>
+      </div>
+      <form id="loginForm" style="display:flex; flex-direction:column; gap:12px;">
+        <label class="field">
+          <span class="fieldLabel">Admin-token</span>
+          <input id="tokenInput" class="input" type="password" placeholder="ADMIN_TOKEN" autocomplete="current-password" required />
+        </label>
+        <button id="loginBtn" class="btn primary" type="submit">Logg inn</button>
+      </form>
+      <div id="authStatus" class="statusBar"></div>
+    </section>
+
+    <!-- Authenticated Dashboard -->
+    <div id="dashboard" class="dashboardWrap">
+      <section class="card">
+        <div class="chipsRow" id="classChips" aria-label="Hurtigfilter for klasse"></div>
+
+        <form id="filterForm" class="filterGrid">
+          <label class="field">
+            <span class="fieldLabel">Navnefilter</span>
+            <input id="nameFilter" class="input" type="text" placeholder="del av navn" />
+          </label>
+          <label class="field">
+            <span class="fieldLabel">PlayerId</span>
+            <input id="playerFilter" class="input mono" type="text" placeholder="UUID" />
+          </label>
+          <label class="field">
+            <span class="fieldLabel">Klasse</span>
+            <input id="classFilter" class="input" type="text" placeholder="f.eks. 10A" />
+          </label>
+          <label class="field">
+            <span class="fieldLabel">Limit</span>
+            <input id="limitFilter" class="input tabular" type="number" min="1" max="1000" value="200" />
+          </label>
+          <button id="loadBtn" class="btn primary" type="submit" style="height:44px;">Hent scores</button>
+        </form>
+
+        <div id="dashStatus" class="statusBar" style="margin-top:10px;"></div>
+      </section>
+
+      <section class="card">
+        <div class="tableToolbar">
+          <div class="toolbarLeft">
+            <span id="countPill" class="pillBadge">0 treff</span>
+            <span class="pillBadge">Nyeste først</span>
+          </div>
+          <div class="toolbarRight">
+            <button id="deleteUserBtn" class="btn danger sm" type="button" disabled>Slett valgt spiller</button>
+            <button id="deleteClassBtn" class="btn danger sm" type="button" disabled>Slett valgt klasse</button>
+          </div>
+        </div>
+
+        <div class="tableScroll">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Tid</th>
+                <th>Navn</th>
+                <th>Klasse</th>
+                <th>Poeng</th>
+                <th>Acc</th>
+                <th>Streak</th>
+                <th>Tabell</th>
+                <th>PlayerId</th>
+                <th>Handlinger</th>
+              </tr>
+            </thead>
+            <tbody id="tbody">
+              <tr><td colspan="10" class="tableEmpty">Ingen rader lastet ennå.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   </div>
 
-<script>
-  const $ = (id) => document.getElementById(id);
+  <script>
+    (() => {
+      const CLASSES = ["8A","8B","8C","8D","9A","9B","9C","9D","9E","10A","10B","10C","10D","10E"];
+      const TOKEN_KEY = "adminToken";
 
-  const tokenEl = $("token");
-  const classEl = $("className");
-  const playerEl = $("playerId");
-  const nameEl = $("name");
-  const limitEl = $("limit");
-  const statusEl = $("status");
-  const tbody = $("tbody");
-  const countPill = $("countPill");
+      const themeToggle = document.getElementById("themeToggle");
+      if (window.multTheme) window.multTheme.bindButton(themeToggle);
 
-  const btnLoad = $("btnLoad");
-  const btnDeleteClass = $("btnDeleteClass");
-  const btnDeleteUser = $("btnDeleteUser");
+      const authCard = document.getElementById("authCard");
+      const dashboard = document.getElementById("dashboard");
+      const authPill = document.getElementById("authPill");
+      const logoutBtn = document.getElementById("logoutBtn");
+      const loginForm = document.getElementById("loginForm");
+      const tokenInput = document.getElementById("tokenInput");
+      const loginBtn = document.getElementById("loginBtn");
+      const authStatus = document.getElementById("authStatus");
 
-  let lastRows = [];
-  let selectedPlayerId = "";
+      const classChipsEl = document.getElementById("classChips");
+      const filterForm = document.getElementById("filterForm");
+      const nameFilter = document.getElementById("nameFilter");
+      const playerFilter = document.getElementById("playerFilter");
+      const classFilter = document.getElementById("classFilter");
+      const limitFilter = document.getElementById("limitFilter");
+      const dashStatus = document.getElementById("dashStatus");
+      const countPill = document.getElementById("countPill");
+      const deleteUserBtn = document.getElementById("deleteUserBtn");
+      const deleteClassBtn = document.getElementById("deleteClassBtn");
+      const tbody = document.getElementById("tbody");
 
-  // Remember token for this browser session
-  tokenEl.value = sessionStorage.getItem("adminToken") || "";
-  tokenEl.addEventListener("input", () => {
-    sessionStorage.setItem("adminToken", tokenEl.value || "");
-  });
+      let activeToken = sessionStorage.getItem(TOKEN_KEY) || "";
 
-  function setStatus(msg){
-    statusEl.textContent = msg || "";
-  }
-
-  function headers(){
-    return {
-      "Content-Type": "application/json",
-      "x-admin-token": (tokenEl.value || "").trim()
-    };
-  }
-
-  async function apiList(){
-    const q = new URLSearchParams();
-    const className = (classEl.value || "").trim();
-    const playerId = (playerEl.value || "").trim();
-    const name = (nameEl.value || "").trim();
-    const limit = (limitEl.value || "200").toString().trim();
-
-    if (className) q.set("className", className);
-    if (playerId) q.set("playerId", playerId);
-    if (name) q.set("name", name);
-    q.set("limit", limit);
-
-    const res = await fetch("/api/admin-api?" + q.toString(), {
-      method: "GET",
-      headers: { "x-admin-token": (tokenEl.value || "").trim() }
-    });
-
-    if (!res.ok){
-      const txt = await res.text().catch(() => "");
-      throw new Error(res.status + " " + txt);
-    }
-    return res.json();
-  }
-
-  async function apiAction(payload){
-    const res = await fetch("/api/admin-api", {
-      method: "POST",
-      headers: headers(),
-      body: JSON.stringify(payload)
-    });
-
-    if (!res.ok){
-      const txt = await res.text().catch(() => "");
-      throw new Error(res.status + " " + txt);
-    }
-    return res.json();
-  }
-
-  function fmtTime(ts){
-    try {
-      const d = new Date(Number(ts));
-      return d.toLocaleString("no-NO");
-    } catch { return ""; }
-  }
-
-  function render(rows){
-    lastRows = rows || [];
-    tbody.innerHTML = "";
-    countPill.textContent = (lastRows.length + " treff");
-    selectedPlayerId = (playerEl.value || "").trim();
-    btnDeleteUser.disabled = !selectedPlayerId;
-
-    for (const r of lastRows){
-      const tr = document.createElement("tr");
-
-      tr.innerHTML = `
-        <td class="mono">${r.id}</td>
-        <td>${fmtTime(r.ts)}</td>
-        <td><b class="truncate" title="${escapeAttr(r.name)}">${escapeHtml(r.name)}</b></td>
-        <td class="classCell" title="${escapeAttr(r.className)}">${escapeHtml(r.className)}</td>
-        <td><b>${r.points}</b></td>
-        <td>${r.accuracy}%</td>
-        <td>${r.bestStreak}</td>
-        <td>${r.maxFactor}</td>
-        <td class="mono"><span class="truncate" title="${escapeAttr(r.playerId)}">${escapeHtml(r.playerId)}</span></td>
-        <td>
-          <div class="actions">
-            <button class="danger" data-del="${r.id}">Slett score</button>
-            <button data-sel="${escapeAttr(r.playerId)}">Velg spiller</button>
-            <button data-cls="${escapeAttr(r.className)}">Velg klasse</button>
-          </div>
-        </td>
-      `;
-
-      tbody.appendChild(tr);
-    }
-  }
-
-  function escapeHtml(s){
-    return String(s ?? "")
-      .replaceAll("&","&amp;")
-      .replaceAll("<","&lt;")
-      .replaceAll(">","&gt;")
-      .replaceAll('"',"&quot;")
-      .replaceAll("'","&#039;");
-  }
-  function escapeAttr(s){ return escapeHtml(s); }
-
-  tbody.addEventListener("click", async (e) => {
-    const t = e.target;
-    if (!(t instanceof HTMLElement)) return;
-
-    const delId = t.getAttribute("data-del");
-    const selPid = t.getAttribute("data-sel");
-    const selCls = t.getAttribute("data-cls");
-
-    try {
-      if (delId){
-        const id = Number(delId);
-        if (!Number.isFinite(id)) return;
-        if (!confirm("Slette denne scoren (ID " + id + ")?")) return;
-
-        setStatus("Sletter score…");
-        const out = await apiAction({ action:"deleteScore", id });
-        setStatus("Slettet: " + out.deleted);
-        await load();
-        return;
+      function setStatus(el, msg, kind = "") {
+        el.textContent = msg || "";
+        el.className = `statusBar${kind ? ` ${kind}` : ""}`;
       }
 
-      if (selPid){
-        playerEl.value = selPid;
-        selectedPlayerId = selPid;
-        btnDeleteUser.disabled = false;
-        setStatus("Valgt spiller: " + selPid);
-        return;
+      function setAuthenticated(on) {
+        authCard.style.display = on ? "none" : "flex";
+        dashboard.classList.toggle("active", on);
+        authPill.style.display = on ? "inline-flex" : "none";
+        logoutBtn.style.display = on ? "inline-flex" : "none";
       }
 
-      if (selCls){
-        classEl.value = selCls;
-        setStatus("Valgt klasse: " + selCls);
-        return;
+      function syncDangerButtons() {
+        deleteUserBtn.disabled = !playerFilter.value.trim();
+        deleteClassBtn.disabled = !classFilter.value.trim();
       }
-    } catch (err){
-      setStatus("Feil: " + (err?.message || err));
-    }
-  });
 
-  async function load(){
-    setStatus("Henter…");
-    const rows = await apiList();
-    render(rows);
-    setStatus("OK");
-  }
-
-  btnLoad.addEventListener("click", async () => {
-    try { await load(); }
-    catch (err){ setStatus("Feil: " + (err?.message || err)); }
-  });
-
-  btnDeleteUser.addEventListener("click", async () => {
-    try{
-      const pid = (playerEl.value || "").trim();
-      if (!pid) return;
-      if (!confirm("Slette ALLE scores for denne spilleren?\n" + pid)) return;
-
-      setStatus("Sletter alle for spiller…");
-      const out = await apiAction({ action:"deleteUser", playerId: pid });
-      setStatus("Slettet: " + out.deleted);
-      await load();
-    } catch (err){
-      setStatus("Feil: " + (err?.message || err));
-    }
-  });
-
-  btnDeleteClass.addEventListener("click", async () => {
-    try{
-      const cls = (classEl.value || "").trim();
-      if (!cls) {
-        setStatus("Skriv inn klasse først.");
-        return;
+      function syncClassChips() {
+        const current = classFilter.value.trim().toUpperCase();
+        Array.from(classChipsEl.querySelectorAll(".chipBtn")).forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.cls === current);
+        });
       }
-      if (!confirm("Slette ALLE scores i klassen?\n" + cls)) return;
 
-      setStatus("Sletter hele klassen…");
-      const out = await apiAction({ action:"deleteClass", className: cls });
-      setStatus("Slettet: " + out.deleted);
-      await load();
-    } catch (err){
-      setStatus("Feil: " + (err?.message || err));
-    }
-  });
-</script>
+      function buildClassChips() {
+        classChipsEl.innerHTML = "";
+        const all = document.createElement("button");
+        all.type = "button";
+        all.className = "chipBtn active";
+        all.dataset.cls = "";
+        all.textContent = "Alle";
+        all.addEventListener("click", () => {
+          classFilter.value = "";
+          syncClassChips();
+          syncDangerButtons();
+          loadScores().catch((e) => setStatus(dashStatus, `Feil: ${e.message}`, "bad"));
+        });
+        classChipsEl.appendChild(all);
+
+        for (const cls of CLASSES) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "chipBtn";
+          btn.dataset.cls = cls;
+          btn.textContent = cls;
+          btn.addEventListener("click", () => {
+            classFilter.value = cls;
+            syncClassChips();
+            syncDangerButtons();
+            loadScores().catch((e) => setStatus(dashStatus, `Feil: ${e.message}`, "bad"));
+          });
+          classChipsEl.appendChild(btn);
+        }
+      }
+
+      async function apiList(token, overrideLimit) {
+        const q = new URLSearchParams();
+        const cls = classFilter.value.trim();
+        const pid = playerFilter.value.trim();
+        const name = nameFilter.value.trim();
+        const limit = overrideLimit ?? (limitFilter.value.trim() || "200");
+
+        if (cls) q.set("className", cls);
+        if (pid) q.set("playerId", pid);
+        if (name) q.set("name", name);
+        q.set("limit", String(limit));
+
+        const res = await fetch(`/api/admin-api?${q.toString()}`, {
+          headers: { "x-admin-token": token },
+        });
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(`${res.status} ${txt || "Feil"}`.trim());
+        }
+        return res.json();
+      }
+
+      async function apiAction(payload) {
+        const res = await fetch("/api/admin-api", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-admin-token": activeToken,
+          },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(`${res.status} ${txt || "Feil"}`.trim());
+        }
+        return res.json();
+      }
+
+      function fmtTime(ts) {
+        try {
+          return new Date(Number(ts)).toLocaleString("no-NO");
+        } catch {
+          return "";
+        }
+      }
+
+      function renderRows(rows) {
+        const list = Array.isArray(rows) ? rows : [];
+        countPill.textContent = `${list.length} treff`;
+        syncDangerButtons();
+        tbody.innerHTML = "";
+
+        if (!list.length) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 10;
+          td.className = "tableEmpty";
+          td.textContent = "Ingen treff for gjeldende filter.";
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+
+        for (const r of list) {
+          const tr = document.createElement("tr");
+
+          const addCell = (text, cls = "") => {
+            const td = document.createElement("td");
+            if (cls) td.className = cls;
+            td.textContent = String(text ?? "");
+            tr.appendChild(td);
+            return td;
+          };
+
+          addCell(r.id, "mono tabular");
+          addCell(fmtTime(r.ts), "tabular");
+
+          const nameTd = document.createElement("td");
+          const nameSpan = document.createElement("strong");
+          nameSpan.className = "trunc";
+          nameSpan.title = r.name || "";
+          nameSpan.textContent = r.name || "";
+          nameTd.appendChild(nameSpan);
+          tr.appendChild(nameTd);
+
+          addCell(r.className || "");
+          addCell(`${r.points}p`, "tabular").style.fontWeight = "800";
+          addCell(`${r.accuracy}%`, "tabular");
+          addCell(r.bestStreak, "tabular");
+          addCell(`1–${r.maxFactor}`, "tabular");
+
+          const pidTd = document.createElement("td");
+          const pidSpan = document.createElement("span");
+          pidSpan.className = "mono trunc pidTrunc";
+          pidSpan.title = r.playerId || "";
+          pidSpan.textContent = r.playerId || "";
+          pidTd.appendChild(pidSpan);
+          tr.appendChild(pidTd);
+
+          const actTd = document.createElement("td");
+          const wrap = document.createElement("div");
+          wrap.className = "rowActions";
+
+          const btnSel = document.createElement("button");
+          btnSel.type = "button";
+          btnSel.className = "btn sm secondary";
+          btnSel.textContent = "Velg";
+          btnSel.addEventListener("click", () => {
+            playerFilter.value = r.playerId || "";
+            syncDangerButtons();
+            setStatus(dashStatus, `Valgt spiller: ${r.playerId}`);
+          });
+
+          const btnCls = document.createElement("button");
+          btnCls.type = "button";
+          btnCls.className = "btn sm secondary";
+          btnCls.textContent = "Klasse";
+          btnCls.addEventListener("click", () => {
+            classFilter.value = r.className || "";
+            syncClassChips();
+            syncDangerButtons();
+            setStatus(dashStatus, `Valgt klasse: ${r.className}`);
+          });
+
+          const btnDel = document.createElement("button");
+          btnDel.type = "button";
+          btnDel.className = "btn sm danger";
+          btnDel.textContent = "Slett";
+          btnDel.addEventListener("click", async () => {
+            if (!confirm(`Slette denne scoren (ID ${r.id})?`)) return;
+            try {
+              setStatus(dashStatus, "Sletter score…");
+              const out = await apiAction({ action: "deleteScore", id: r.id });
+              setStatus(dashStatus, `Slettet ${out.deleted} score.`, "good");
+              await loadScores();
+            } catch (err) {
+              setStatus(dashStatus, `Feil: ${err.message}`, "bad");
+            }
+          });
+
+          wrap.appendChild(btnSel);
+          wrap.appendChild(btnCls);
+          wrap.appendChild(btnDel);
+          actTd.appendChild(wrap);
+          tr.appendChild(actTd);
+
+          tbody.appendChild(tr);
+        }
+      }
+
+      async function loadScores() {
+        setStatus(dashStatus, "Henter…");
+        const rows = await apiList(activeToken);
+        renderRows(rows);
+        setStatus(dashStatus, `Lastet ${rows.length} rad(er).`, "good");
+      }
+
+      loginForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const candidate = tokenInput.value.trim();
+        if (!candidate) return;
+        loginBtn.disabled = true;
+        setStatus(authStatus, "Verifiserer token…");
+        try {
+          await apiList(candidate, 1);
+          activeToken = candidate;
+          sessionStorage.setItem(TOKEN_KEY, candidate);
+          tokenInput.value = "";
+          setStatus(authStatus, "");
+          setAuthenticated(true);
+          await loadScores();
+        } catch (err) {
+          setStatus(authStatus, `Innlogging feilet: ${err.message}`, "bad");
+        } finally {
+          loginBtn.disabled = false;
+        }
+      });
+
+      logoutBtn.addEventListener("click", () => {
+        activeToken = "";
+        sessionStorage.removeItem(TOKEN_KEY);
+        tbody.innerHTML = "";
+        setAuthenticated(false);
+        setStatus(authStatus, "Logget ut.");
+      });
+
+      filterForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        syncClassChips();
+        syncDangerButtons();
+        try {
+          await loadScores();
+        } catch (err) {
+          setStatus(dashStatus, `Feil: ${err.message}`, "bad");
+        }
+      });
+
+      classFilter.addEventListener("input", () => {
+        syncClassChips();
+        syncDangerButtons();
+      });
+      playerFilter.addEventListener("input", syncDangerButtons);
+
+      deleteUserBtn.addEventListener("click", async () => {
+        const pid = playerFilter.value.trim();
+        if (!pid) return;
+        if (!confirm(`Slette ALLE scores for spiller:\n${pid}?`)) return;
+        try {
+          setStatus(dashStatus, "Sletter alle for spiller…");
+          const out = await apiAction({ action: "deleteUser", playerId: pid });
+          setStatus(dashStatus, `Slettet ${out.deleted} score(s).`, "good");
+          await loadScores();
+        } catch (err) {
+          setStatus(dashStatus, `Feil: ${err.message}`, "bad");
+        }
+      });
+
+      deleteClassBtn.addEventListener("click", async () => {
+        const cls = classFilter.value.trim();
+        if (!cls) return;
+        if (!confirm(`Slette ALLE scores for klasse ${cls}?`)) return;
+        try {
+          setStatus(dashStatus, "Sletter hele klassen…");
+          const out = await apiAction({ action: "deleteClass", className: cls });
+          setStatus(dashStatus, `Slettet ${out.deleted} score(s) i ${cls}.`, "good");
+          await loadScores();
+        } catch (err) {
+          setStatus(dashStatus, `Feil: ${err.message}`, "bad");
+        }
+      });
+
+      buildClassChips();
+      syncDangerButtons();
+
+      // Resume valid session automatically if present in sessionStorage
+      if (activeToken) {
+        apiList(activeToken, 1)
+          .then(async () => {
+            setAuthenticated(true);
+            await loadScores();
+          })
+          .catch(() => {
+            activeToken = "";
+            sessionStorage.removeItem(TOKEN_KEY);
+            setAuthenticated(false);
+          });
+      }
+    })();
+  </script>
 </body>
 </html>
-```
