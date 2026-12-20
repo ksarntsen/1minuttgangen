@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#f7f6f2" />
   <title>Gangespillet — Toppliste</title>
   <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -462,13 +463,29 @@
         }
       }
 
+      let wakeLock = null;
+      async function acquireWakeLock() {
+        try {
+          if ("wakeLock" in navigator && !document.hidden && !wakeLock) {
+            wakeLock = await navigator.wakeLock.request("screen");
+            wakeLock.addEventListener("release", () => {
+              wakeLock = null;
+            });
+          }
+        } catch {}
+      }
+
       refreshBtn.addEventListener("click", loadLeaderboard);
       document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) loadLeaderboard();
+        if (!document.hidden) {
+          loadLeaderboard();
+          acquireWakeLock();
+        }
       });
 
       loadLeaderboard();
       startPolling();
+      acquireWakeLock();
     })();
   </script>
 </body>

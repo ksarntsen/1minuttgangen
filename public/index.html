@@ -2,10 +2,15 @@
 <html lang="no">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <meta name="theme-color" content="#f7f6f2" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>1-minutts gangetrening</title>
   <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -186,6 +191,7 @@
     }
     .stageView.active {
       display: flex;
+      animation: viewFade 0.16s ease-out;
     }
 
     /* Idle view */
@@ -282,6 +288,12 @@
     }
     .answerInput:disabled {
       opacity: 0.6;
+    }
+    .answerInput.flash-good,
+    .answerDisplay.flash-good {
+      border-color: var(--good);
+      background: var(--good-soft);
+      box-shadow: 0 0 0 3px var(--good-soft);
     }
 
     .answerDisplay {
@@ -403,9 +415,15 @@
       box-shadow: var(--shadow-sm);
       transition: transform 0.06s ease, background 0.1s ease;
     }
-    .key:active:not(:disabled) {
-      transform: scale(0.97);
+    .key:active:not(:disabled),
+    .key.pressed:not(:disabled) {
+      transform: scale(0.95);
       background: var(--surface-3);
+    }
+    .key.submitKey:active:not(:disabled),
+    .key.submitKey.pressed:not(:disabled) {
+      transform: scale(0.96);
+      filter: brightness(0.95);
     }
     .key:disabled {
       opacity: 0.45;
@@ -430,6 +448,11 @@
     /* Summary view */
     .summaryWrap {
       width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .summaryScroll {
       display: flex;
       flex-direction: column;
       gap: 16px;
@@ -721,7 +744,21 @@
       }
     }
 
-    /* Unified touch/mobile single-screen layout */
+    /* Unified touch/mobile full-bleed native layout */
+    html:has(body.is-touch),
+    body.is-touch {
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body.is-touch input,
+    body.is-touch select {
+      user-select: text;
+      -webkit-user-select: text;
+    }
     body.is-touch .answerInput,
     body.is-touch .desktopOnly {
       display: none !important;
@@ -731,6 +768,17 @@
     }
     body.is-touch .keypad {
       display: grid;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      border-radius: 22px 22px 0 0;
+      padding: 12px 12px calc(12px + var(--safe-bot));
+      gap: 9px;
+      box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.08);
+    }
+    body.is-touch .key {
+      min-height: clamp(56px, 8.2dvh, 68px);
+      border-radius: 15px;
+      font-size: 24px;
     }
     body.is-touch .playStopWrap {
       display: none;
@@ -745,28 +793,83 @@
       display: flex;
     }
     body.is-touch .gameShell {
-      min-height: 100dvh;
-      gap: 10px;
-      padding: calc(4px + var(--safe-top)) 10px calc(10px + var(--safe-bot));
+      height: 100dvh;
+      max-width: 100%;
+      gap: 0;
+      padding: var(--safe-top) 0 0;
+    }
+    body.is-touch .topbar {
+      padding: 8px 14px 4px;
+      min-height: 48px;
     }
     body.is-touch .gameCard {
       flex: 1;
-      padding: 12px;
-      gap: 10px;
+      min-height: 0;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0;
+      gap: 0;
+    }
+    body.is-touch .hud {
+      padding: 6px 14px 10px;
+      gap: 7px;
+    }
+    body.is-touch .hudStats {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 7px 12px;
+    }
+    body.is-touch .statTile {
+      background: transparent;
+      border: none;
+      padding: 0;
+      border-radius: 0;
+      flex-direction: row;
+      align-items: baseline;
+      gap: 5px;
+    }
+    body.is-touch .statLabel {
+      font-size: 10px;
+    }
+    body.is-touch .statValue {
+      font-size: 16px;
+    }
+    body.is-touch .hearts {
+      height: 18px;
+      gap: 3px;
+    }
+    body.is-touch .heartSvg {
+      width: 16px;
+      height: 16px;
     }
     body.is-touch .stage {
       flex: 1;
       min-height: 0;
-      padding: 12px 10px;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      padding: 0;
       justify-content: space-between;
     }
     body.is-touch .stageView.active {
       flex: 1;
+      min-height: 0;
       justify-content: center;
-      gap: 12px;
+      gap: 14px;
+    }
+    body.is-touch #viewIdle.active {
+      padding: 16px 16px calc(16px + var(--safe-bot));
     }
     body.is-touch #viewPlay.active {
       justify-content: space-between;
+      gap: 8px;
     }
     body.is-touch .playCenterBlock {
       flex: 1;
@@ -776,19 +879,54 @@
       justify-content: center;
       gap: 10px;
       width: 100%;
+      padding: 8px 16px;
     }
     body.is-touch .equationText {
       font-size: clamp(34px, 9.5vw, 52px);
     }
     body.is-touch .summaryWrap {
-      overflow-y: auto;
+      height: 100%;
       max-height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      overflow: hidden;
+    }
+    body.is-touch .summaryScroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 12px 14px;
+      gap: 14px;
+    }
+    body.is-touch .summaryActions {
+      padding: 12px 14px calc(12px + var(--safe-bot));
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+    }
+    body.is-touch .summaryActions .btn.primary {
+      flex: 1;
     }
     body.is-touch .footer {
       display: none;
     }
 
     @media (max-width: 768px) {
+      html,
+      body {
+        height: 100dvh;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: manipulation;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      input,
+      select {
+        user-select: text;
+        -webkit-user-select: text;
+      }
       .answerInput,
       .desktopOnly {
         display: none !important;
@@ -798,6 +936,17 @@
       }
       .keypad {
         display: grid;
+        background: var(--surface);
+        border-top: 1px solid var(--border);
+        border-radius: 22px 22px 0 0;
+        padding: 12px 12px calc(12px + var(--safe-bot));
+        gap: 9px;
+        box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.08);
+      }
+      .key {
+        min-height: clamp(56px, 8.2dvh, 68px);
+        border-radius: 15px;
+        font-size: 24px;
       }
       .playStopWrap {
         display: none;
@@ -812,27 +961,82 @@
         display: flex;
       }
       .gameShell {
-        min-height: 100dvh;
-        gap: 8px;
-        padding: calc(4px + var(--safe-top)) 10px calc(10px + var(--safe-bot));
+        height: 100dvh;
+        max-width: 100%;
+        gap: 0;
+        padding: var(--safe-top) 0 0;
+      }
+      .topbar {
+        padding: 8px 14px 4px;
+        min-height: 48px;
       }
       .gameCard {
         flex: 1;
-        padding: 12px;
-        gap: 10px;
+        min-height: 0;
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+        padding: 0;
+        gap: 0;
+      }
+      .hud {
+        padding: 6px 14px 10px;
+        gap: 7px;
+      }
+      .hudStats {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 7px 12px;
+      }
+      .statTile {
+        background: transparent;
+        border: none;
+        padding: 0;
+        border-radius: 0;
+        flex-direction: row;
+        align-items: baseline;
+        gap: 5px;
+      }
+      .statLabel {
+        font-size: 10px;
+      }
+      .statValue {
+        font-size: 16px;
+      }
+      .hearts {
+        height: 18px;
+        gap: 3px;
+      }
+      .heartSvg {
+        width: 16px;
+        height: 16px;
       }
       .stage {
         flex: 1;
         min-height: 0;
-        padding: 12px 10px;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        padding: 0;
       }
       .stageView.active {
         flex: 1;
+        min-height: 0;
         justify-content: center;
-        gap: 12px;
+        gap: 14px;
+      }
+      #viewIdle.active {
+        padding: 16px 16px calc(16px + var(--safe-bot));
       }
       #viewPlay.active {
         justify-content: space-between;
+        gap: 8px;
       }
       .playCenterBlock {
         flex: 1;
@@ -842,9 +1046,34 @@
         justify-content: center;
         gap: 8px;
         width: 100%;
+        padding: 8px 16px;
       }
       .equationText {
         font-size: clamp(32px, 9vw, 48px);
+      }
+      .summaryWrap {
+        height: 100%;
+        max-height: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+        overflow: hidden;
+      }
+      .summaryScroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 12px 14px;
+        gap: 14px;
+      }
+      .summaryActions {
+        padding: 12px 14px calc(12px + var(--safe-bot));
+        background: var(--surface);
+        border-top: 1px solid var(--border);
+      }
+      .summaryActions .btn.primary {
+        flex: 1;
       }
       .footer {
         display: none;
@@ -1005,34 +1234,36 @@
         <!-- Summary View -->
         <div id="viewSummary" class="stageView">
           <div class="summaryWrap">
-            <div class="summaryHeader">
-              <div class="summaryScoreBlock">
-                <div class="summaryKicker">
-                  <span id="summaryTitle">Ferdig</span>
-                  <span id="summaryReason" class="pillBadge">Tiden er ute</span>
-                  <span id="pbBadge" class="pillBadge good" style="display:none;">Ny personlig rekord!</span>
+            <div class="summaryScroll">
+              <div class="summaryHeader">
+                <div class="summaryScoreBlock">
+                  <div class="summaryKicker">
+                    <span id="summaryTitle">Ferdig</span>
+                    <span id="summaryReason" class="pillBadge">Tiden er ute</span>
+                    <span id="pbBadge" class="pillBadge good" style="display:none;">Ny personlig rekord!</span>
+                  </div>
+                  <div class="summaryScore"><span id="finishPoints">0</span><span>poeng</span></div>
                 </div>
-                <div class="summaryScore"><span id="finishPoints">0</span><span>poeng</span></div>
+                <div class="seg" role="group" aria-label="Velg tabell til neste runde">
+                  <button id="sd5" type="button">1–5</button>
+                  <button id="sd10" type="button" class="active">1–10</button>
+                  <button id="sd12" type="button">1–12</button>
+                </div>
               </div>
-              <div class="seg" role="group" aria-label="Velg tabell til neste runde">
-                <button id="sd5" type="button">1–5</button>
-                <button id="sd10" type="button" class="active">1–10</button>
-                <button id="sd12" type="button">1–12</button>
-              </div>
-            </div>
 
-            <div class="summaryGrid" id="finishMeta"></div>
+              <div class="summaryGrid" id="finishMeta"></div>
 
-            <div class="summaryDetails">
-              <div class="detailBox">
-                <h3>Tregeste 3</h3>
-                <ol id="slowList" class="detailList"></ol>
-                <div id="slowEmpty" class="detailEmpty" style="display:none;">Ingen data.</div>
-              </div>
-              <div class="detailBox">
-                <h3>Feil og riktige svar</h3>
-                <ol id="mistakesList" class="detailList"></ol>
-                <div id="mistakesEmpty" class="detailEmpty good" style="display:none;">Ingen feil i denne runden!</div>
+              <div class="summaryDetails">
+                <div class="detailBox">
+                  <h3>Tregeste 3</h3>
+                  <ol id="slowList" class="detailList"></ol>
+                  <div id="slowEmpty" class="detailEmpty" style="display:none;">Ingen data.</div>
+                </div>
+                <div class="detailBox">
+                  <h3>Feil og riktige svar</h3>
+                  <ol id="mistakesList" class="detailList"></ol>
+                  <div id="mistakesEmpty" class="detailEmpty good" style="display:none;">Ingen feil i denne runden!</div>
+                </div>
               </div>
             </div>
 
@@ -1066,6 +1297,7 @@
   <!-- Profile Modal (first-visit + player switcher) -->
   <div id="profileModal" class="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
     <div class="modalCard">
+      <div class="sheetHandle" aria-hidden="true"></div>
       <div class="modalHeader">
         <div>
           <h2 id="profileModalTitle">Hvem spiller?</h2>
@@ -1110,6 +1342,7 @@
   <!-- My Scores Modal (mobile) -->
   <div id="myScoresModal" class="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="myScoresModalTitle">
     <div class="modalCard">
+      <div class="sheetHandle" aria-hidden="true"></div>
       <div class="modalHeader">
         <div>
           <h2 id="myScoresModalTitle">Mine topp 10</h2>
@@ -1130,6 +1363,7 @@
   <!-- Others Highscores Modal -->
   <div id="othersModal" class="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="othersTitle">
     <div class="modalCard wide">
+      <div class="sheetHandle" aria-hidden="true"></div>
       <div class="modalHeader">
         <div>
           <h2 id="othersTitle">Toppliste</h2>

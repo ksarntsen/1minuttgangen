@@ -45,10 +45,57 @@
   let rafId = null;
   let lastNow = 0;
   let pauseTimerId = null;
+  let wakeLock = null;
+  let flashGoodTimerId = null;
   let myScoresCache = [];
   let othersView = "class";
   let profileCanClose = false;
   let profileResolver = null;
+
+  function haptic(pattern) {
+    try {
+      if (navigator && typeof navigator.vibrate === "function") {
+        navigator.vibrate(pattern);
+      }
+    } catch {}
+  }
+
+  async function acquireWakeLock() {
+    try {
+      if ("wakeLock" in navigator && !document.hidden && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", () => {
+          wakeLock = null;
+        });
+      }
+    } catch {}
+  }
+
+  async function releaseWakeLock() {
+    const lock = wakeLock;
+    wakeLock = null;
+    if (!lock) return;
+    try {
+      await lock.release();
+    } catch {}
+  }
+
+  function flashAnswerGood() {
+    if (flashGoodTimerId) {
+      clearTimeout(flashGoodTimerId);
+      flashGoodTimerId = null;
+    }
+    answerInput.classList.remove("flash-good");
+    answerDisplayEl.classList.remove("flash-good");
+    void answerInput.offsetWidth;
+    answerInput.classList.add("flash-good");
+    answerDisplayEl.classList.add("flash-good");
+    flashGoodTimerId = setTimeout(() => {
+      answerInput.classList.remove("flash-good");
+      answerDisplayEl.classList.remove("flash-good");
+      flashGoodTimerId = null;
+    }, 220);
+  }
 
   // ========= Exact Scoring Rules (preserved) =========
   function timeBonusPerCorrect() {
@@ -976,6 +1023,7 @@
     newProblem();
     updateUI();
     startClock();
+    acquireWakeLock();
   }
 
   function endGame(reason) {
@@ -983,6 +1031,7 @@
     stopClock();
     clearPauseTimer();
     setInputLocked(true);
+    releaseWakeLock();
 
     document.body.classList.remove("is-playing");
 
@@ -1073,6 +1122,8 @@
       points += gained;
 
       showCorrectFeedback(gained, base, mult, bonus);
+      flashAnswerGood();
+      haptic(12);
       updateUI();
       newProblem();
       return;
@@ -1082,6 +1133,7 @@
     lives -= 1;
     streak = 0;
     showWrongFeedback(correctAnswer);
+    haptic([20, 40, 20]);
     setInputLocked(true);
 
     if (lives <= 0) {
@@ -1123,31 +1175,66 @@
     syncAnswerDisplay();
   }
 
-  let holdTimer = null;
-  let holdCleared = false;
-  function attachHoldClear(el) {
-    el.addEventListener("pointerdown", () => {
-      holdCleared = false;
-      holdTimer = setTimeout(() => {
-        holdCleared = true;
-        clearAnswer();
-      }, 420);
+  function bindInstantKey(el, onPress) {
+    let pressTimer = null;
+    const release = () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+      el.classList.remove("pressed");
+    };
+    el.addEventListener("pointerdown", (e) => {
+      if (el.disabled || !running || inputLocked) return;
+      e.preventDefault();
+      el.classList.add("pressed");
+      if (pressTimer) clearTimeout(pressTimer);
+      pressTimer = setTimeout(release, 140);
+      onPress(e);
     });
+    el.addEventListener("pointerup", release);
+    el.addEventListener("pointercancel", release);
+    el.addEventListener("pointerleave", release);
+    el.addEventListener("keydown", (e) => {
+      if (el.disabled || !running || inputLocked) return;
+      if (e.key === "Enter" || e.code === "Space") {
+        e.preventDefault();
+        onPress(e);
+      }
+    });
+  }
+
+  function attachHoldClear(el) {
+    let holdTimer = null;
     const end = () => {
       if (holdTimer) {
         clearTimeout(holdTimer);
         holdTimer = null;
       }
+      el.classList.remove("pressed");
     };
+    el.addEventListener("pointerdown", (e) => {
+      if (inputLocked || !running) return;
+      e.preventDefault();
+      el.classList.add("pressed");
+      removeLastDigit();
+      haptic(8);
+      if (holdTimer) clearTimeout(holdTimer);
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        clearAnswer();
+        haptic(18);
+      }, 420);
+    });
     el.addEventListener("pointerup", end);
     el.addEventListener("pointercancel", end);
     el.addEventListener("pointerleave", end);
-    el.addEventListener("click", () => {
-      if (holdCleared) {
-        holdCleared = false;
-        return;
+    el.addEventListener("keydown", (e) => {
+      if (inputLocked || !running) return;
+      if (e.key === "Backspace" || e.key === "Enter" || e.code === "Space") {
+        e.preventDefault();
+        removeLastDigit();
       }
-      removeLastDigit();
     });
   }
 
@@ -1168,11 +1255,24 @@
   });
 
   keypadKeys.forEach((btn) => {
-    btn.addEventListener("click", () => addDigit(btn.dataset.digit));
+    bindInstantKey(btn, () => {
+      addDigit(btn.dataset.digit);
+      haptic(8);
+    });
   });
   attachHoldClear(backspaceKey);
   attachHoldClear(answerDisplayEl);
-  answerBtn.addEventListener("click", submitAnswer);
+  bindInstantKey(answerBtn, () => {
+    submitAnswer();
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      releaseWakeLock();
+    } else if (running) {
+      acquireWakeLock();
+    }
+  });
 
   answerInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.code === "Space") {
@@ -1292,6 +1392,9 @@
   }
 
   // ========= Init =========
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
   document.getElementById("footerCopy").textContent = `© ${new Date().getFullYear()} Kristian Arntsen`;
   syncTouchClass();
   setDifficulty(10);
